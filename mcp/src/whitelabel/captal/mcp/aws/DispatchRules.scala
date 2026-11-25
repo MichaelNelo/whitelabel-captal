@@ -149,9 +149,9 @@ object DispatchRules:
         end redirectTo
 
   /** The two conditions a MAC's rule matches on: UniFi's path, and the MAC in `ap` as UniFi writes
-    * it, its colons unencoded — the same in the raw query and the decoded one, whichever AWS
-    * compares, which it does not document. Not with its colons encoded as well: AWS refuses a `%`
-    * in a condition's value. The comparison is not case-sensitive.
+    * it, its colons unencoded. AWS compares it with the decoded query, so a request with the colons
+    * encoded matches too, and refuses a `%` in a condition's value anyway. The comparison is not
+    * case-sensitive.
     */
   def conditionsFor(mac: Mac): List[RuleCondition] = List(
     RuleCondition

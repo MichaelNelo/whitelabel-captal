@@ -5,7 +5,7 @@
 A plan agreed in conversation on 2026-11-23, after
 xref:dispatcher-scala-poc.adoc[the dispatcher's proof of concept] showed that a Lambda's cold start
 is most of what a guest waits for on arrival, and carried out whole the same day but for checking it
-against a real load balancer, which `pending.adoc` keeps. The portal dispatcher stops being a function: each
+against a real load balancer, which the first release to prod did (<<Limits and what is not verified>>). The portal dispatcher stops being a function: each
 access point's MAC becomes a rule on the load balancer's HTTP listener that redirects its guests
 where the dispatcher sent them, written by the backoffice whenever what decides it changes. No
 Lambda, no cold start, nothing running per request.
@@ -64,6 +64,11 @@ a `302` to the access point's own redirect URL — unless the location is paused
   capacity unit holds 1,000 a second, far beyond this traffic.
 * *Raw or decoded query*: open in AWS's documentation, covered by the two values above. Not
   verified against a real load balancer: the probe, a temporary rule on prod's listener, was not run.
+  _Settled at the first release to prod (2026-11-24/25)._ AWS refused the encoded value
+  (`contains a character that is not valid`), and no rule was written until the unencoded MAC alone
+  went out. Two requests at the accelerator's address, `ap` raw and with its colons encoded, both
+  answered `302` to `prueba-2`: AWS compares with the decoded query. Both `Location`s carried the
+  request's query as it came, `url` still encoded: `#{query}` is substituted.
 * *LocalStack*: its load balancer matches `query-string` conditions — case-insensitively, against
   the raw query, so the encoded value never matches there — but its redirect action leaves the
   keywords unsubstituted: the `Location` it answers carries a literal `#{query}`. The end-to-end

@@ -1228,8 +1228,9 @@ deploy tool creates that tofu does not."
 The portal dispatcher is a rule per access point's MAC on the load balancer's HTTP listener, which
 `DispatchRules` (`mcp/…/aws/DispatchRules.scala`) writes on `ALB_DISPATCH_LISTENER_ARN` and points at
 `PUBLIC_BASE_URL`; without either, or without the deploy configuration, it writes nothing and says
-so once. A rule matches `/guest/s/*` with the MAC in `ap` — as UniFi writes it and with its colons
-encoded — and answers a `302`, `#{query}` carrying UniFi's parameters, to where the query
+so once. A rule matches `/guest/s/*` with the MAC in `ap` as UniFi writes it — AWS compares it with
+the decoded query, so the colons encoded match too — and answers a `302`, `#{query}` carrying
+UniFi's parameters as they came, to where the query
 `DispatchQuery` (`platform`'s `DispatchRoutes`) says, which is `core`'s `Dispatch.destination` over
 the locations holding the MAC. A MAC with no destination has no rule.
 
