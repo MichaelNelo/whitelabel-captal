@@ -228,9 +228,9 @@ suite's own Redis container, `redis-mcp-test` (port 6390), which `mcp.test` hand
 and the specs as `REDIS_LOCK_ADDRESSES`: one instance, in memory, as `modules/redis-lock` runs it.
 `mcp.test.stopRqlite` stops it with the databases.
 
-Both schemas are migrated through the real `Migrate`/`McpMigrate` binaries as two ordered external
-processes against one URL — the API's schema first, since the backoffice's own tables assume the
-portal's already exist — rather than through a Flyway instance assembled inline in the test code.
+The schema is migrated through the real `Migrate` and `McpMigrate` binaries, as two ordered external
+processes against one URL of which the second finds nothing left to do, rather than through a Flyway
+instance assembled inline in the test code.
 Two reasons, both load-bearing: Flyway cannot lock a migration on SQLite and says so in its own log
 ("does not support locking. No concurrent migration supported"), so running it inline in several
 forked JVMs at once races; and rqlite reports a rejected DDL statement inside an ordinary

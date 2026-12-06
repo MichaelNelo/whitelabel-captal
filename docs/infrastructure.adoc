@@ -811,9 +811,8 @@ before and had rotted twice over by naming a deleted `provision/` directory and 
 script absent from the repository, invisible because nothing built these images in CI. `api.image`
 and `mcp.image` (Mill tasks) stage the already-assembled jar beside the Dockerfile so the build
 context is two files, not the whole repository. Each image's `CMD` runs its server alone, and the
-server migrates before it serves: the API runs `Migrate`, the backoffice `McpMigrate`, which runs
-the API's migrations and then its own, each set with its own history table (`db/migration` versus
-`db/migration-mcp`). A failed migration ends the process, so the container stops rather than
+server migrates before it serves: the API runs `Migrate`, the backoffice `McpMigrate`, both the one
+set in `db/migration` with its one history table. A failed migration ends the process, so the container stops rather than
 serving against a schema it was not written for. Both set a 5-second positive DNS cache TTL with no negative caching
 (`-Dnetworkaddress.cache.ttl=5 -Dnetworkaddress.cache.negative.ttl=0`), because rqlite is reached
 through a name (<<service-names>>) whose answer changes whenever its task rotates, and the

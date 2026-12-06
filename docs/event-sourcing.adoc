@@ -436,7 +436,7 @@ Both branches first read the UniFi switch, then the controller, of the access po
 
 == event_log
 
-Created by `platform/resources/db/migration/V8__add_event_log.sql` and rebuilt by `V37__event_log_actor.sql`, which made `session_id` optional and added `actor`; every column is `TEXT`.
+Created by `platform/resources/db/migration/V20260317135621__add_event_log.sql` and rebuilt by `V20261115025122__event_log_actor.sql`, which made `session_id` optional and added `actor`; every column is `TEXT`.
 
 [cols="2,3"]
 |===

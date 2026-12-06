@@ -61,7 +61,7 @@ The integration is not a module. Its moving parts are spread across five of them
 | `api/test/src/whitelabel/captal/api/TestUnifiClient.scala`
 | The test double that stands in for the transport.
 
-| `platform/resources/db/migration/V40__access_points_and_controllers.sql`
+| `platform/resources/db/migration/V20261124220608__access_points_and_controllers.sql`
 | `unifi_controllers`, `access_points`, `location_access_points` and `active_access_points`. See
   xref:database.adoc[Database].
 
@@ -515,7 +515,8 @@ error and skips. An API run with no location (`LOCATION_SLUG` unset) has no swit
 points: its resolver answers `None` for every session, so it authorizes nobody.
 
 `sessions.access_expires_at` (TEXT, an ISO-8601 instant) is the deadline a session is stamped
-with. The tables' shape is the migrations' (`V40` the last), see xref:database.adoc[Database].
+with. The tables' shape is the migrations' (`access_points_and_controllers` the last), see
+xref:database.adoc[Database].
 
 === Which tool writes them
 

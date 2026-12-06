@@ -484,6 +484,6 @@ run.
 and what each suite needs running.
 * xref:infrastructure.adoc[Infrastructure] — what `tofu`/`opentofu` is for here, the images these
 tasks build, and the LocalStack state-pairing mechanics `resetLocalStack` exists to fix.
-* xref:database.adoc[Database] — `platform.migrate`, and the two migration histories `Migrate` and
-`McpMigrate` own.
+* xref:database.adoc[Database] — `platform.migrate`, and the one dated set of migrations `Migrate`
+and `McpMigrate` run.
 * xref:build.adoc[Build] — which file of the build holds what.

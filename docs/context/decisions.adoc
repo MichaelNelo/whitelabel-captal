@@ -1090,3 +1090,36 @@ requested) while loading and a one-shot `brandGlowFlash` `drop-shadow` on comple
   animation; stacking 3–4 copies of the icon with increasing stroke-width and decreasing opacity
   produced visible concentric rings rather than a soft glow. The plain CSS `drop-shadow` keyframe
   is what Firefox renders correctly, and it is what shipped.
+
+== Migrations: one set, versioned by date (2026-12-05)
+
+* **The constraint.** There were two histories: the API's (`db/migration`, `V1` … `V40`) and the
+  backoffice's (`db/migration-mcp`, `V1` … `V3`), and `McpMigrate` ran the API's whole set before
+  its own. The backoffice's `V3__location_state_from_runs` reads `access_points.location_id`, which
+  the API's `V40__access_points_and_controllers` removed. Every database that existed had applied
+  `V3` before `V40` was written, so nothing failed — until the test databases were recreated empty
+  after Docker lost them: `V40` ran first, and `V3` failed with `no such column: ap.location_id`.
+  Any empty database would, prod restored from nothing included.
+* **Rejected: editing `V3`.** Its result would have been the same everywhere, but a migration
+  applied anywhere is frozen, and its checksum would have needed a `flyway repair` in prod.
+* **Rejected: ordering the sets in `McpMigrate`** — the API to `V39`, the backoffice's, then the
+  rest. It writes a dependency between two histories into code that neither history declares.
+* **Rejected: a compatibility migration** — the API adding the column back for `V3` to read and the
+  backoffice dropping it after. It works, but touches prod's schema twice to undo a naming problem.
+* **Rejected: a migration only some environments run** (a location per environment). The failure
+  is a database's state, not an environment's: prod restored from an empty database fails the same.
+* **Chosen: one set, one history, every version the UTC date and time its migration was written**,
+  `YYYYMMDDHHMMSS`, taken from the commit that added each file; files added in the same second take
+  consecutive seconds in the order they were written, and `V3` of the backoffice, written in the
+  same second as the API's `V35` it depends on, the one after it. Each history kept its order; the
+  backoffice's three fell between the API's where they were written. The files were renamed only,
+  so their checksums held. `MigrationHistory` brings a database with the two old histories to the one
+  once, under the migration lock, before Flyway reads it. Checked against a database built with the
+  old files and plain Flyway as prod's was — the backoffice's history with its `BASELINE` row
+  included: 43 rows rewritten, 0 migrations executed, every application object unchanged, and
+  nothing done on a second run. The same against a copy of prod's database, its backup of
+  2026-12-05 loaded into a throwaway rqlite, with the same result.
+* **Worth revisiting:** with dated versions, a migration on a branch merged after another's that was
+  written later is older than one a database already applied, and Flyway refuses it while
+  `outOfOrder` is off. Turning it on, or re-dating such a migration before it is applied anywhere,
+  is the choice to make once two branches write migrations at once.

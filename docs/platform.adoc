@@ -791,10 +791,11 @@ def migrateTo(url: String, location: String, historyTable: String): Task[Int]
 
 It builds an `Fly4s` over `RqliteDataSource.create(url)` with `group = false`, `mixed = true`,
 `baselineOnMigrate = true` and `baselineVersion = 0`, and returns the number of migrations executed.
-`Migrate.ApiHistoryTable` exposes Flyway's default table name so other callers can refer to the
-portal's history without hardcoding it. `mcp` calls `migrateTo` twice: with the API's location and
-this table, then with its own location and history table — see xref:database.adoc[Database] for the
-two-history arrangement.
+`Migrate.ApiHistoryTable` exposes Flyway's default table name, the one history, so other callers can
+refer to it without hardcoding it; `mcp` calls `migrateTo` with `db/migration` and this table, as the
+API does. On that table, `migrateTo` first brings a database that still has the two histories there
+were before dated versions to the one (`MigrationHistory`), under the lock — see
+xref:database.adoc[Database].
 
 === `Migrate.Lock`
 

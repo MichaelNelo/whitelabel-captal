@@ -59,8 +59,8 @@ ALB those differ" would otherwise be two settings that have to be kept in sync b
 fails to build would otherwise silently become a server that starts and answers every call
 synchronously, with none of the three extensions actually registered.
 . Logs any skill that `SkillsExtension` could not publish (`logSkipped`).
-. Runs `McpMigrate.run` to completion before serving anything — see <<Migrations>> — each set under
-the migrations' lock in Redis at `REDIS_LOCK_ADDRESSES` (required: the server does not start
+. Runs `McpMigrate.run` to completion before serving anything — see <<Migrations>> — under the
+migrations' lock in Redis at `REDIS_LOCK_ADDRESSES` (required: the server does not start
 without it, and the operations' lock is taken there too, see <<Locks>>).
 . Reads `Option[InfraStore]` from the environment. Absent means `ECS_CLUSTER` was never set, and
 the deploy, pause, resume and destroy tools are simply not registered — not disabled, not erroring,
@@ -90,30 +90,25 @@ absent.
 == Migrations
 
 `McpMigrate` runs from `Main.run`, the only place a deployment runs it; it is also its own
-`ZIOAppDefault`, which the test tasks use to lay the schema down without a server, and owns its own
-history, kept apart from the API's on purpose — see xref:database.adoc[Database] and
-xref:platform.adoc[Platform] for the two-history arrangement in general.
+`ZIOAppDefault`, which the test tasks use to lay the schema down without a server.
 
-[cols="1,3"]
-|===
-|`Location` |`"db/migration-mcp"`
-|`HistoryTable` |`"flyway_schema_history_mcp"`
-|===
-
-It runs every migration this server needs, in order: the API's first —
+It runs every migration this server needs: the one set in `platform`'s `db/migration`, the tables
+its own tools write included (`mcp_tokens`, `mcp_deploy_runs`), through
 `Migrate.migrateTo(url, "db/migration", Migrate.ApiHistoryTable)`, from the `platform` scripts this
-server was built with — then its own, `Migrate.migrateTo(url, Location, HistoryTable)`. So it starts
-on an empty database as on one a location's API already migrated. That is what lets a new
-environment come up at all: its first location is created through this server, and before that
-there is no API to migrate anything. Each set takes `Migrate`'s lock, so an API starting beside it
-does not race it; whichever migrates first leaves the other nothing to do. A release builds both
-images from one commit, so both carry the same API scripts.
+server was built with. So it starts on an empty database as on one a location's API already
+migrated. That is what lets a new environment come up at all: its first location is created through
+this server, and before that there is no API to migrate anything. It takes `Migrate`'s lock, so an
+API starting beside it does not race it; whichever migrates first leaves the other nothing to do. A
+release builds both images from one commit, so both carry the same scripts. How the set is named
+and ordered, and how a database with the two histories there were before is brought to it, is in
+xref:database.adoc[Database].
 
-One of its own writes a portal table: `V3__location_state_from_runs.sql` fills `locations.state`
-(the API's V35) from each location's last run that succeeded in `mcp_deploy_runs` — deployed after a
-deploy or a resume, paused, destroyed, or created with none. A location deployed only before runs
-were recorded reads as created, and a deployed one with no access point is recorded as created too,
-since a deployed location has one at least; its next deploy says otherwise.
+One of the set fills a portal table from the backoffice's: `location_state_from_runs` fills
+`locations.state` (`location_state`) from each location's last run that succeeded in
+`mcp_deploy_runs` — deployed after a deploy or a resume, paused, destroyed, or created with none. A
+location deployed only before runs were recorded reads as created, and a deployed one with no access
+point is recorded as created too, since a deployed location has one at least; its next deploy says
+otherwise.
 
 A database that does not answer — rqlite's nodes are replaced whenever its task definition changes,
 and a release can start this server meanwhile — is waited for: a refused connection is tried again

@@ -30,7 +30,7 @@ is written by the MCP backoffice against the same database, and the API only rea
 | Entry point | `api`, one process per location | `mcp`, one server for the deployment
 | Front end | the portal in `client` | an MCP host, plus the MCP-UI apps in `client`
 | Database access | read only | read and write
-| Schema history | `platform/resources/db/migration` | plus its own `mcp/resources/db/migration-mcp`
+| Schema history | `platform/resources/db/migration` | the same, its own tables' included
 |===
 
 == Cross-cutting mechanisms
