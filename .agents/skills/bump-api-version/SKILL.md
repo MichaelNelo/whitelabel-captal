@@ -1,7 +1,7 @@
 ---
 name: bump-api-version
 description: Use when releasing a new version of the captal-api or captal-mcp image. Covers how the version is computed from conventional commits and git tags, the release `mill ci.run` makes (images, terraform, every location rolled, client, tags), and rolling back. Triggers on "bump api version", "release api", "release mcp", "publish api image", "subir api", "deploy api", "nueva versión".
-version: 3.1.1
+version: 3.1.2
 ---
 
 # Release a new API or backoffice image
@@ -68,7 +68,7 @@ CAPTAL_ENV=local AWS_ENDPOINT_URL=http://localhost:4567 mill ci.run
 ## Migrate
 
 Nothing to do by hand. Every task runs its migrations as part of its own startup — a location's API
-`Migrate`, the backoffice `McpMigrate`, which applies the API's set and then its own — guarded by
+`Migrate`, the backoffice `McpMigrate`, both the one set in `db/migration` — guarded by
 `Migrate.Lock` so concurrent starts don't race.
 
 ## Verification

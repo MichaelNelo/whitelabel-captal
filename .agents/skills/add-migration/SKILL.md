@@ -1,33 +1,38 @@
 ---
 name: add-migration
 description: Use when adding a new Flyway migration to evolve the rqlite schema. Triggers on "add migration", "new migration", "alter table", "schema change", "migración db", "nueva columna".
-version: 1.2.0
+version: 2.0.0
 ---
 
 # Add a Flyway migration
 
 ## When to use
 
-Any persisted change to the **portal** schema (new column, new table, index, soft-delete flag) —
-the tree under `platform/resources/db/migration`, owned by the API. (The backoffice has its own,
-separate migration tree under `mcp/resources/db/migration-mcp`, for `mcp_tokens` alone; this skill
-is about the portal's.) Migrations run via `platform.Migrate` when the API process starts, before it
-builds its layers, on every location task that boots on the `captal-api` image — there is no
+Any persisted change to the schema (new column, new table, index, soft-delete flag), the
+portal's tables and the backoffice's own (`mcp_tokens`, `mcp_deploy_runs`) alike — one set of
+migrations under `platform/resources/db/migration`, one history. Migrations run via
+`platform.Migrate` when the API process starts, before it builds its layers, on every location task
+that boots on the `captal-api` image, and via `McpMigrate` when the backoffice starts — there is no
 separate provisioning task.
 
 ## Steps
 
-### 1. Pick the next version number
+### 1. Version it by the date and time it is written
+
+The version is the current UTC date and time, `YYYYMMDDHHMMSS`, with no dots:
 
 ```bash
-ls platform/resources/db/migration/ | tail -3
+date -u +%Y%m%d%H%M%S
 ```
 
-Pick `Vn+1` where `n` is the last `Vn__*.sql`. Versions are linear; gaps fail Flyway.
+Two written in the same second take consecutive seconds. Never reuse or reorder an existing version:
+the version orders every migration the way it was written, which is the order its dependencies
+hold in.
 
 ### 2. Create the file
 
-`platform/resources/db/migration/V<n>__<descriptive_name>.sql`. Naming: snake_case, present-tense verb (`add_`, `rename_`, `drop_`). Example: `V16__add_locale_to_users.sql`.
+`platform/resources/db/migration/V<YYYYMMDDHHMMSS>__<descriptive_name>.sql`. Naming: snake_case,
+present-tense verb (`add_`, `rename_`, `drop_`). Example: `V20261205143012__add_locale_to_users.sql`.
 
 ### 3. Write the SQL
 
@@ -78,9 +83,9 @@ the API's version moves, and release with `mill ci.run`, which moves every locat
 Every location task that starts on the new image runs `Migrate` as part of its own boot; it's
 idempotent, so a location still on the old image and one already moved over both end up correct.
 
-The backoffice runs it too: `McpMigrate` applies the API's migrations before its own, from the same
-`platform` scripts, so a backoffice released with this migration has the column whether or not a
-location's API started first.
+The backoffice runs it too: `McpMigrate` applies the same set, from the same `platform` scripts, so
+a backoffice released with this migration has the column whether or not a location's API started
+first.
 
 ## Verification
 
@@ -91,6 +96,6 @@ After the first location moves to the new image:
 
 ## Anti-patterns
 
-- ❌ Editing an already-applied `V<n>__*.sql` file — Flyway tracks checksums and refuses to run. Add a new `V<n+1>__fix_*.sql` instead.
+- ❌ Editing or renaming an already-applied migration — Flyway tracks checksums and refuses to run. Add a new one, versioned now, `V<YYYYMMDDHHMMSS>__fix_*.sql`, instead.
 - ❌ Renumbering existing migrations.
 - ❌ Removing columns without a deprecation period — running APIs (still on the old image) may write NULL or fail to insert.
