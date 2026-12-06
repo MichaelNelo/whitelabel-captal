@@ -1,6 +1,8 @@
 package whitelabel.captal.mcp.tools
 
-import whitelabel.captal.core.application.queries.{
+import whitelabel.captal.core.application.queries.Query
+import whitelabel.captal.core.application.queries.portal.{OpenPlaybackReport, OpenPlaybacksQuery}
+import whitelabel.captal.core.application.queries.management.{
   AccessPointsOfQuery,
   AccessPointsQuery,
   AccessPointsReport,
@@ -19,13 +21,10 @@ import whitelabel.captal.core.application.queries.{
   LocationPreview,
   LocationReadinessQuery,
   LocationSummary,
-  OpenPlaybackReport,
-  OpenPlaybacksQuery,
   PendingUploadReport,
   PendingUploadsQuery,
   PreviewLocationQuery,
   PublishedDocument,
-  Query,
   ReadinessReport,
   RecoveryPolicyOfQuery,
   RecoveryPolicyReport,

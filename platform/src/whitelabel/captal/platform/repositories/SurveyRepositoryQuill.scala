@@ -2,7 +2,10 @@ package whitelabel.captal.platform.repositories
 import io.circe.parser.decode
 import io.getquill.*
 import whitelabel.captal.core.application.IdentificationSurveyType
-import whitelabel.captal.core.application.commands.{NextAdvertiserSurvey, NextIdentificationSurvey}
+import whitelabel.captal.core.application.commands.portal.{
+  NextAdvertiserSurvey,
+  NextIdentificationSurvey
+}
 import whitelabel.captal.core.infrastructure.SurveyRepository
 import whitelabel.captal.core.survey.question.*
 import whitelabel.captal.core.survey.question.codecs.given

@@ -14,6 +14,7 @@ import whitelabel.captal.core.Op
 import whitelabel.captal.core.application.Error as AppError
 import whitelabel.captal.core.application.Event as AppEvent
 import whitelabel.captal.core.application.commands.*
+import whitelabel.captal.core.application.commands.management.*
 import whitelabel.captal.core.device.Mac
 import whitelabel.captal.core.infrastructure.{
   AccessPointRepository,

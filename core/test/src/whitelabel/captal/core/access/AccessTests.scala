@@ -4,7 +4,7 @@ import java.time.Instant
 
 import cats.Id
 import utest.*
-import whitelabel.captal.core.application.commands.{
+import whitelabel.captal.core.application.commands.portal.{
   ExpireAccessCommand,
   ExpireAccessHandler,
   FinishCommand,

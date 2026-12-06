@@ -6,7 +6,7 @@ import io.circe.syntax.*
 import io.circe.{Decoder as CirceDecoder, Encoder as CirceEncoder}
 import whitelabel.captal.api.HttpApp
 import whitelabel.captal.api.wire.given
-import whitelabel.captal.core.application.commands.{NextIdentificationSurvey, NextVideo}
+import whitelabel.captal.core.application.commands.portal.{NextIdentificationSurvey, NextVideo}
 import whitelabel.captal.core.application.{IdentificationSurveyType, NextStep, Phase}
 import whitelabel.captal.core.i18n.I18n
 import whitelabel.captal.core.survey

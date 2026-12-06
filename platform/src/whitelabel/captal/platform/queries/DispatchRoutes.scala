@@ -4,7 +4,8 @@ import java.time.Instant
 
 import io.getquill.*
 import whitelabel.captal.core.application.Error
-import whitelabel.captal.core.application.queries.{DispatchQuery, DispatchRoute, Query}
+import whitelabel.captal.core.application.queries.Query
+import whitelabel.captal.core.application.queries.management.{DispatchQuery, DispatchRoute}
 import whitelabel.captal.core.device.Mac
 import whitelabel.captal.core.location.{Dispatch, Slug}
 import whitelabel.captal.platform.schema.QuillSqlite

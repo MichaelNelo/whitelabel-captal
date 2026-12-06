@@ -5,6 +5,7 @@ import java.time.Instant
 import cats.Id
 import utest.*
 import whitelabel.captal.core.application.commands.*
+import whitelabel.captal.core.application.commands.portal.*
 import whitelabel.captal.core.device.ops.acceptTerms
 import whitelabel.captal.core.device.{Device, State}
 import whitelabel.captal.core.infrastructure.{

@@ -4,7 +4,7 @@ import java.time.Instant
 
 import cats.syntax.foldable.*
 import whitelabel.captal.api.TestHelpers.*
-import whitelabel.captal.core.application.commands.*
+import whitelabel.captal.core.application.commands.management.*
 import whitelabel.captal.core.application.{Error as AppError, Event, Flow}
 import whitelabel.captal.core.device.Mac
 import whitelabel.captal.core.location.{

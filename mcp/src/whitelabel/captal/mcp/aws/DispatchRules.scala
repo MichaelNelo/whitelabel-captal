@@ -18,7 +18,7 @@ import software.amazon.awssdk.services.elasticloadbalancingv2.model.{
   Rule,
   RuleCondition
 }
-import whitelabel.captal.core.application.queries.{DispatchQuery, DispatchRoute}
+import whitelabel.captal.core.application.queries.management.{DispatchQuery, DispatchRoute}
 import whitelabel.captal.core.device.Mac
 import whitelabel.captal.core.location.{Destination, RedirectTarget}
 import whitelabel.captal.mcp.tools.Queries

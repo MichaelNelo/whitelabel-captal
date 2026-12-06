@@ -1,13 +1,13 @@
 package whitelabel.captal.mcp.tools
 
 import com.jamesward.ziohttp.mcp.*
-import whitelabel.captal.core.application.commands.{
+import whitelabel.captal.core.application.commands.management.{
   RemoveAccessPointCommand,
   RemoveControllerCommand,
   UpdateAccessPointCommand,
   UpdateControllerCommand
 }
-import whitelabel.captal.core.application.queries.{
+import whitelabel.captal.core.application.queries.management.{
   AccessPointsOfQuery,
   AccessPointsQuery,
   AccessPointsReport,

@@ -5,7 +5,7 @@ import whitelabel.captal.api.wire.given
 import whitelabel.captal.api.WireCheck.implementReadable
 import whitelabel.captal.api.{ApiBase, ApiErrors, RecoveryFeed, SessionEndpoint, WireCheck}
 import whitelabel.captal.core.application.Flow
-import whitelabel.captal.core.application.commands.*
+import whitelabel.captal.core.application.commands.portal.*
 import whitelabel.captal.core.recovery.{ClientReport, ErrorId, Frame}
 import java.time.Instant
 

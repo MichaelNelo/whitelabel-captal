@@ -1,7 +1,7 @@
 package whitelabel.captal.mcp.resources
 
 import com.jamesward.ziohttp.mcp.*
-import whitelabel.captal.core.application.queries.{
+import whitelabel.captal.core.application.queries.management.{
   LocationReadinessQuery,
   ReadinessReport,
   ReadinessStep

@@ -4,7 +4,7 @@ import cats.data.NonEmptyChain
 import cats.syntax.traverse.*
 import com.jamesward.ziohttp.mcp.*
 import whitelabel.captal.core.application.Error as AppError
-import whitelabel.captal.core.application.commands.{
+import whitelabel.captal.core.application.commands.management.{
   AwaitedFile,
   ConfirmVideoFileCommand,
   FileConfirmation,
@@ -17,7 +17,7 @@ import whitelabel.captal.core.application.commands.{
   VideoCorrection,
   VideosInRotation
 }
-import whitelabel.captal.core.application.queries.{
+import whitelabel.captal.core.application.queries.management.{
   PendingUploadReport,
   PendingUploadsQuery,
   UploadUrlQuery,

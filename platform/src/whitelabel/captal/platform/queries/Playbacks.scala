@@ -4,7 +4,8 @@ import java.time.Instant
 
 import io.getquill.*
 import whitelabel.captal.core.application.Error
-import whitelabel.captal.core.application.queries.{OpenPlaybackReport, OpenPlaybacksQuery, Query}
+import whitelabel.captal.core.application.queries.Query
+import whitelabel.captal.core.application.queries.portal.{OpenPlaybackReport, OpenPlaybacksQuery}
 import whitelabel.captal.core.video.Playback
 import whitelabel.captal.platform.schema.QuillSqlite
 // Reported unused, but Quill's macro decodes `SessionRow`'s phase through it.

@@ -3,7 +3,7 @@ package whitelabel.captal.platform
 import java.time.LocalDate
 
 import whitelabel.captal.core.application.IdentificationSurveyType
-import whitelabel.captal.core.application.commands.NextIdentificationSurvey
+import whitelabel.captal.core.application.commands.portal.NextIdentificationSurvey
 import whitelabel.captal.core.survey
 import whitelabel.captal.core.survey.question.*
 import zio.schema.codec.JsonCodec

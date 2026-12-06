@@ -5,7 +5,8 @@ import java.time.Instant
 import cats.data.NonEmptyChain
 import io.getquill.*
 import whitelabel.captal.core.application.Error
-import whitelabel.captal.core.application.queries.{Query, RunReport, RunStatusQuery, StepReport}
+import whitelabel.captal.core.application.queries.Query
+import whitelabel.captal.core.application.queries.management.{RunReport, RunStatusQuery, StepReport}
 import whitelabel.captal.core.location.{Error as LocationError, Slug}
 import whitelabel.captal.core.operation.Run
 import whitelabel.captal.platform.RunRow

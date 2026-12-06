@@ -4,13 +4,16 @@ import cats.data.NonEmptyChain
 import com.jamesward.ziohttp.mcp.*
 import whitelabel.captal.core.advertiser.{Advertiser, Error as AdvertiserError}
 import whitelabel.captal.core.application.Error as AppError
-import whitelabel.captal.core.application.commands.{
+import whitelabel.captal.core.application.commands.management.{
   CreateAdvertiserCommand,
   ReinstateAdvertiserCommand,
   RetireAdvertiserCommand,
   UpdateAdvertiserCommand
 }
-import whitelabel.captal.core.application.queries.{AdvertiserReport, ListAdvertisersQuery}
+import whitelabel.captal.core.application.queries.management.{
+  AdvertiserReport,
+  ListAdvertisersQuery
+}
 import whitelabel.captal.core.survey.AdvertiserId
 import whitelabel.captal.mcp.access.Auth
 import whitelabel.captal.mcp.protocol.{McpSchema, ToolSchema}

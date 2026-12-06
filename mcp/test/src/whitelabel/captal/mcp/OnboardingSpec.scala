@@ -1,6 +1,6 @@
 package whitelabel.captal.mcp
 
-import whitelabel.captal.core.application.queries.ReadinessStep
+import whitelabel.captal.core.application.queries.management.ReadinessStep
 import whitelabel.captal.mcp.resources.Readiness
 import whitelabel.captal.mcp.tools.Prompts
 import whitelabel.captal.platform.{LocationAccessPointRow, UnifiAccess, UnifiControllerRow}

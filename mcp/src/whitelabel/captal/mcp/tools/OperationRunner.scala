@@ -1,7 +1,7 @@
 package whitelabel.captal.mcp.tools
 
-import whitelabel.captal.core.application.commands.CompleteOperationCommand
-import whitelabel.captal.core.application.queries.DispatchQuery
+import whitelabel.captal.core.application.commands.management.CompleteOperationCommand
+import whitelabel.captal.core.application.queries.management.DispatchQuery
 import whitelabel.captal.core.infrastructure.{OperationSteps, RunProgress, RunRepository}
 import whitelabel.captal.core.operation.{
   Execution,

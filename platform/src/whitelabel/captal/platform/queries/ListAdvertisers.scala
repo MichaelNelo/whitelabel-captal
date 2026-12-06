@@ -2,7 +2,11 @@ package whitelabel.captal.platform.queries
 
 import io.getquill.*
 import whitelabel.captal.core.application.Error
-import whitelabel.captal.core.application.queries.{AdvertiserReport, ListAdvertisersQuery, Query}
+import whitelabel.captal.core.application.queries.Query
+import whitelabel.captal.core.application.queries.management.{
+  AdvertiserReport,
+  ListAdvertisersQuery
+}
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.schema.core.given
 import whitelabel.captal.platform.schema.given

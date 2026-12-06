@@ -4,8 +4,12 @@ import java.util.UUID
 
 import cats.syntax.foldable.*
 import com.jamesward.ziohttp.mcp.*
-import whitelabel.captal.core.application.commands.StartOperationCommand
-import whitelabel.captal.core.application.queries.{AssetsOfQuery, RunReport, RunStatusQuery}
+import whitelabel.captal.core.application.commands.management.StartOperationCommand
+import whitelabel.captal.core.application.queries.management.{
+  AssetsOfQuery,
+  RunReport,
+  RunStatusQuery
+}
 import whitelabel.captal.core.application.{Error as AppError, Flow}
 import whitelabel.captal.core.location.{Error as LocationError, Slug}
 import whitelabel.captal.core.operation.{Operation, RunId}

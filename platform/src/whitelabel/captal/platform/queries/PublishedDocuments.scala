@@ -2,10 +2,10 @@ package whitelabel.captal.platform.queries
 
 import cats.data.NonEmptyChain
 import whitelabel.captal.core.application.Error
-import whitelabel.captal.core.application.queries.{
+import whitelabel.captal.core.application.queries.Query
+import whitelabel.captal.core.application.queries.management.{
   IconOfQuery,
   PublishedDocument,
-  Query,
   StylesOfQuery
 }
 import whitelabel.captal.core.location.{Error as LocationError, Slug}

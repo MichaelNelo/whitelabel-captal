@@ -5,6 +5,7 @@ import java.time.{Duration, Instant}
 import cats.Id
 import utest.*
 import whitelabel.captal.core.application.commands.*
+import whitelabel.captal.core.application.commands.portal.*
 import whitelabel.captal.core.application.{Error as AppError, Event as AppEvent, Phase}
 import whitelabel.captal.core.infrastructure.{RecoveryRepository, SessionData}
 import whitelabel.captal.core.{Op, user}

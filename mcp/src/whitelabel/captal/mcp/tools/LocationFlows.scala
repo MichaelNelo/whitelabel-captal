@@ -1,9 +1,9 @@
 package whitelabel.captal.mcp.tools
 
-import whitelabel.captal.core.application.commands.{
+import whitelabel.captal.core.application.commands.Handler
+import whitelabel.captal.core.application.commands.management.{
   CreateLocationCommand,
   CreateLocationHandler,
-  Handler,
   RegisterAccessPointCommand,
   RegisterAccessPointHandler,
   RemoveAccessPointCommand,
@@ -18,7 +18,7 @@ import whitelabel.captal.core.application.commands.{
   UpdateControllerHandler
 }
 import whitelabel.captal.core.application.Flow
-import whitelabel.captal.core.application.queries.DispatchQuery
+import whitelabel.captal.core.application.queries.management.DispatchQuery
 import whitelabel.captal.core.device.Mac
 import whitelabel.captal.core.infrastructure.{AccessPointRepository, LocationRepository}
 import whitelabel.captal.core.location.{AccessPoint, Controller, Location, State}

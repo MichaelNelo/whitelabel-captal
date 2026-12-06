@@ -2,7 +2,7 @@ package whitelabel.captal.mcp.apps
 
 import java.time.Instant
 
-import whitelabel.captal.core.application.queries.{RunReport, RunStatusQuery}
+import whitelabel.captal.core.application.queries.management.{RunReport, RunStatusQuery}
 import whitelabel.captal.core.operation.Run
 import whitelabel.captal.mcp.access.Tokens
 import whitelabel.captal.mcp.tools.DeployTools.given

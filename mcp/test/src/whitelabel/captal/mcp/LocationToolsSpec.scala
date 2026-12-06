@@ -2,7 +2,7 @@ package whitelabel.captal.mcp
 
 import com.jamesward.ziohttp.mcp.{CallToolResult, ToolContent}
 import io.getquill.*
-import whitelabel.captal.core.application.commands.RegisterAccessPointCommand
+import whitelabel.captal.core.application.commands.management.RegisterAccessPointCommand
 import whitelabel.captal.core.device.Mac
 import whitelabel.captal.core.location.{
   ControllerChoice,

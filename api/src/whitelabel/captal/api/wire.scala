@@ -1,6 +1,6 @@
 package whitelabel.captal.api
 
-import whitelabel.captal.core.application.commands.{NextAdvertiserSurvey, NextVideo}
+import whitelabel.captal.core.application.commands.portal.{NextAdvertiserSurvey, NextVideo}
 import whitelabel.captal.core.application.{NextStep, Phase}
 import whitelabel.captal.core.i18n.I18n
 import whitelabel.captal.messages.{

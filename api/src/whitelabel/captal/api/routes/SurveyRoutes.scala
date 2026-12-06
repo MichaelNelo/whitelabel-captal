@@ -4,7 +4,7 @@ import whitelabel.captal.api.session.{CurrentLocation, SessionCookieConfig, User
 import whitelabel.captal.api.WireCheck.implementReadable
 import whitelabel.captal.api.wire.given
 import whitelabel.captal.api.{ApiBase, ApiErrors, SessionEndpoint, WireCheck}
-import whitelabel.captal.core.application.commands.*
+import whitelabel.captal.core.application.commands.portal.*
 import whitelabel.captal.core.application.{Flow, NextStep, Phase}
 import whitelabel.captal.core.location.LocationId
 import whitelabel.captal.core.recovery.ErrorId

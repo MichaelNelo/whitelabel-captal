@@ -6,6 +6,7 @@ import cats.{Id, Parallel}
 import utest.*
 import whitelabel.captal.core.application.Event as AppEvent
 import whitelabel.captal.core.application.commands.*
+import whitelabel.captal.core.application.commands.portal.*
 import whitelabel.captal.core.infrastructure.{SurveyRepository, UserRepository}
 import whitelabel.captal.core.survey.question.*
 import whitelabel.captal.core.survey.{AdvertiserId, State as SurveyState, Survey}

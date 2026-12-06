@@ -3,11 +3,11 @@ package whitelabel.captal.mcp.apps
 import java.time.Instant
 import java.util.UUID
 
-import whitelabel.captal.core.application.commands.{
+import whitelabel.captal.core.application.commands.management.{
   RegisterAccessPointCommand,
   UpdateControllerCommand
 }
-import whitelabel.captal.core.application.queries.{AccessPointsOfQuery, Taker}
+import whitelabel.captal.core.application.queries.management.{AccessPointsOfQuery, Taker}
 import whitelabel.captal.core.device.Mac
 import whitelabel.captal.core.location.{ControllerChoice, ControllerId, Secret, SettingsChange}
 import whitelabel.captal.mcp.access.Tokens

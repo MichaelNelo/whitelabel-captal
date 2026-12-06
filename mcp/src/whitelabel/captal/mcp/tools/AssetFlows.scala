@@ -1,7 +1,7 @@
 package whitelabel.captal.mcp.tools
 
 import whitelabel.captal.core.application.Flow
-import whitelabel.captal.core.application.commands.{
+import whitelabel.captal.core.application.commands.management.{
   ChangeIconCommand,
   ChangeIconHandler,
   ChangeStylesCommand,

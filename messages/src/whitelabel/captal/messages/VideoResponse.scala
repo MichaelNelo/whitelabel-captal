@@ -3,7 +3,7 @@ package whitelabel.captal.messages
 import io.circe.generic.semiauto.*
 import io.circe.{Decoder as CirceDecoder, Encoder as CirceEncoder}
 import whitelabel.captal.core.application.NextStep
-import whitelabel.captal.core.application.commands.NextVideo
+import whitelabel.captal.core.application.commands.portal.NextVideo
 
 /** The three types of one video exchange: ask for the next video, report it watched, get told the
   * phase that follows. Their server-side `Schema` instances are in `api.wire`.

@@ -2,8 +2,8 @@ package whitelabel.captal.mcp.tools
 
 import java.time.Instant
 
-import whitelabel.captal.core.application.commands.ExpirePlaybackCommand
-import whitelabel.captal.core.application.queries.{OpenPlaybackReport, OpenPlaybacksQuery}
+import whitelabel.captal.core.application.commands.portal.ExpirePlaybackCommand
+import whitelabel.captal.core.application.queries.portal.{OpenPlaybackReport, OpenPlaybacksQuery}
 import whitelabel.captal.core.video.PlaybackId
 import whitelabel.captal.platform.OperatorContext
 import zio.*

@@ -1,15 +1,17 @@
 package whitelabel.captal.mcp.tools
 
-import whitelabel.captal.core.application.commands.{
+import whitelabel.captal.core.application.commands.Handler
+import whitelabel.captal.core.application.commands.portal.{
+  ExpirePlaybackCommand,
+  ExpirePlaybackHandler
+}
+import whitelabel.captal.core.application.commands.management.{
   AwaitedFile,
   CollectReplacedFilesCommand,
   CollectReplacedFilesHandler,
   ConfirmVideoFileCommand,
   ConfirmVideoFileHandler,
-  ExpirePlaybackCommand,
-  ExpirePlaybackHandler,
   FileConfirmation,
-  Handler,
   RegisterVideoCommand,
   RegisterVideoHandler,
   RegisteredVideo,

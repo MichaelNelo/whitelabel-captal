@@ -2,7 +2,7 @@ package whitelabel.captal.messages
 
 import io.circe.{Decoder as CirceDecoder, Encoder as CirceEncoder}
 import whitelabel.captal.core.application.NextStep
-import whitelabel.captal.core.application.commands.NextIdentificationSurvey
+import whitelabel.captal.core.application.commands.portal.NextIdentificationSurvey
 
 /** What the identification-survey endpoints answer with: the next question or the phase that
   * follows.

@@ -4,7 +4,8 @@ import java.time.Instant
 
 import whitelabel.captal.cdc.feed.ChangeFeedQueue
 import whitelabel.captal.core.application.Error
-import whitelabel.captal.core.application.queries.{Query, RunReport, RunStatusQuery}
+import whitelabel.captal.core.application.queries.Query
+import whitelabel.captal.core.application.queries.management.{RunReport, RunStatusQuery}
 import whitelabel.captal.core.operation.Run
 import whitelabel.captal.mcp.apps.{RunFeed, RunRoutes}
 import whitelabel.captal.mcp.tools.Queries

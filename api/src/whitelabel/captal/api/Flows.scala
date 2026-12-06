@@ -3,6 +3,7 @@ package whitelabel.captal.api
 import whitelabel.captal.api.Phases.*
 import whitelabel.captal.api.session.CurrentLocation
 import whitelabel.captal.core.application.commands.*
+import whitelabel.captal.core.application.commands.portal.*
 import whitelabel.captal.core.application.{Event, EventHandler, Flow, NextStep}
 import whitelabel.captal.core.infrastructure.{
   DeviceRepository,

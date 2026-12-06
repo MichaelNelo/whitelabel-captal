@@ -3,8 +3,8 @@ package whitelabel.captal.platform.queries
 import cats.data.NonEmptyChain
 import io.getquill.*
 import whitelabel.captal.core.application.Error
-import whitelabel.captal.core.application.queries.{
-  Query,
+import whitelabel.captal.core.application.queries.Query
+import whitelabel.captal.core.application.queries.management.{
   TranslationCoverageQuery,
   TranslationCoverageReport
 }

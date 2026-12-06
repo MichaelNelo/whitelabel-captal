@@ -12,7 +12,7 @@ import whitelabel.captal.client.{
   WelcomeApi
 }
 import whitelabel.captal.core.Op
-import whitelabel.captal.core.application.commands.NextIdentificationSurvey
+import whitelabel.captal.core.application.commands.portal.NextIdentificationSurvey
 import whitelabel.captal.core.application.{IdentificationSurveyType, Phase}
 import whitelabel.captal.core.survey.Error as SurveyError
 import whitelabel.captal.core.survey.question.{

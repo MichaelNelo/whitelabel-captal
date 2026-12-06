@@ -8,6 +8,7 @@ import utest.*
 import whitelabel.captal.core.Op
 import whitelabel.captal.core.application.Event as AppEvent
 import whitelabel.captal.core.application.commands.*
+import whitelabel.captal.core.application.commands.portal.*
 import whitelabel.captal.core.infrastructure.{OpenPlayback, PlaybackRepository}
 import whitelabel.captal.core.user
 

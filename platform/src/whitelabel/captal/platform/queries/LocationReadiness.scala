@@ -3,10 +3,10 @@ package whitelabel.captal.platform.queries
 import cats.data.NonEmptyChain
 import io.getquill.*
 import whitelabel.captal.core.application.Error
-import whitelabel.captal.core.application.queries.{
+import whitelabel.captal.core.application.queries.Query
+import whitelabel.captal.core.application.queries.management.{
   LocaleGap,
   LocationReadinessQuery,
-  Query,
   ReadinessReport
 }
 import whitelabel.captal.core.i18n.{I18n, I18nSchema}

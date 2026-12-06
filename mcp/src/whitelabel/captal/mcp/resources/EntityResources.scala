@@ -1,13 +1,13 @@
 package whitelabel.captal.mcp.resources
 
 import com.jamesward.ziohttp.mcp.*
-import whitelabel.captal.core.application.queries.{
+import whitelabel.captal.core.application.queries.Query
+import whitelabel.captal.core.application.queries.management.{
   AdvertiserReport,
   ListAdvertisersQuery,
   ListLocationsQuery,
   ListSurveysQuery,
   LocationSummary,
-  Query,
   SurveySummaryReport
 }
 import whitelabel.captal.mcp.apps.{PreviewUi, RunUi, UnifiUi, UploadUi, UploadUiSource}

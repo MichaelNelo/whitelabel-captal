@@ -8,6 +8,7 @@ import utest.*
 import whitelabel.captal.core.Op
 import whitelabel.captal.core.access.Event as AccessEvent
 import whitelabel.captal.core.application.commands.*
+import whitelabel.captal.core.application.commands.portal.*
 import whitelabel.captal.core.device.{
   Device,
   Event as DeviceEvent,

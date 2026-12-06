@@ -2,8 +2,8 @@ package whitelabel.captal.platform.queries
 
 import io.getquill.*
 import whitelabel.captal.core.application.Error
-import whitelabel.captal.core.application.queries.{
-  Query,
+import whitelabel.captal.core.application.queries.Query
+import whitelabel.captal.core.application.queries.management.{
   TermsInForceQuery,
   TermsReport,
   TermsVersionReport

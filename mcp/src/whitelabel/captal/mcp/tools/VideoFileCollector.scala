@@ -3,7 +3,7 @@ package whitelabel.captal.mcp.tools
 import io.opentelemetry.api.common.{AttributeKey, Attributes}
 import io.opentelemetry.api.trace.SpanKind
 import whitelabel.captal.cdc.feed.ChangeFeedQueue
-import whitelabel.captal.core.application.commands.CollectReplacedFilesCommand
+import whitelabel.captal.core.application.commands.management.CollectReplacedFilesCommand
 import whitelabel.captal.core.video
 import whitelabel.captal.platform.{Operator, OperatorContext}
 import whitelabel.captal.telemetry.{Telemetry, Tracing}

@@ -1,7 +1,7 @@
 package whitelabel.captal.core.application
 
 import utest.*
-import whitelabel.captal.core.application.queries.{
+import whitelabel.captal.core.application.queries.management.{
   LocaleGap,
   LocationReadinessQuery,
   ReadinessReport,

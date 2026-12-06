@@ -5,7 +5,7 @@ import java.time.Instant
 import scala.collection.immutable.SortedMap
 
 import whitelabel.captal.core.application.Flow
-import whitelabel.captal.core.application.commands.ExpireAccessCommand
+import whitelabel.captal.core.application.commands.portal.ExpireAccessCommand
 import whitelabel.captal.core.user
 import zio.*
 

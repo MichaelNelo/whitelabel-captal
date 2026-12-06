@@ -2,7 +2,8 @@ package whitelabel.captal.platform.queries
 
 import cats.data.NonEmptyChain
 import whitelabel.captal.core.application.Error
-import whitelabel.captal.core.application.queries.{AssetCount, AssetsOfQuery, Query}
+import whitelabel.captal.core.application.queries.Query
+import whitelabel.captal.core.application.queries.management.{AssetCount, AssetsOfQuery}
 import whitelabel.captal.core.location.Slug
 import whitelabel.captal.platform.aws.AssetStore
 import zio.*

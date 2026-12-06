@@ -15,7 +15,7 @@ import whitelabel.captal.api.routes.{
   TermsRoutes,
   VideoRoutes
 }
-import whitelabel.captal.core.application.commands.{
+import whitelabel.captal.core.application.commands.portal.{
   NextAdvertiserSurvey,
   NextIdentificationSurvey,
   NextVideo

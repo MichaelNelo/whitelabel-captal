@@ -4,7 +4,7 @@ import whitelabel.captal.client.Promises.*
 import whitelabel.captal.client.i18n.I18nClient
 import whitelabel.captal.client.{AdvertiserApi, AppState, ErrorHandler, Router, Runtime}
 import whitelabel.captal.core.Op
-import whitelabel.captal.core.application.commands.NextAdvertiserSurvey
+import whitelabel.captal.core.application.commands.portal.NextAdvertiserSurvey
 import whitelabel.captal.core.survey.question.{
   AnswerValue,
   IsoDate,

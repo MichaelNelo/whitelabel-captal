@@ -2,7 +2,7 @@ package whitelabel.captal.messages
 
 import io.circe.{Decoder as CirceDecoder, Encoder as CirceEncoder}
 import whitelabel.captal.core.application.NextStep
-import whitelabel.captal.core.application.commands.NextAdvertiserSurvey
+import whitelabel.captal.core.application.commands.portal.NextAdvertiserSurvey
 
 /** What the advertiser-survey endpoints answer with: the next question or the phase that follows.
   *

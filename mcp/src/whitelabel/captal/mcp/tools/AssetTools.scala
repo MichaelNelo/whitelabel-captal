@@ -1,8 +1,15 @@
 package whitelabel.captal.mcp.tools
 
 import com.jamesward.ziohttp.mcp.*
-import whitelabel.captal.core.application.commands.{ChangeIconCommand, ChangeStylesCommand}
-import whitelabel.captal.core.application.queries.{IconOfQuery, PublishedDocument, StylesOfQuery}
+import whitelabel.captal.core.application.commands.management.{
+  ChangeIconCommand,
+  ChangeStylesCommand
+}
+import whitelabel.captal.core.application.queries.management.{
+  IconOfQuery,
+  PublishedDocument,
+  StylesOfQuery
+}
 import whitelabel.captal.mcp.access.Auth
 import whitelabel.captal.mcp.protocol.{CssSchema, McpSchema, ToolSchema}
 import whitelabel.captal.platform.OperatorContext

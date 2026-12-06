@@ -4,7 +4,7 @@ import io.opentelemetry.api.trace.SpanKind
 import whitelabel.captal.cdc.feed.ChangeFeedQueue
 import whitelabel.captal.mcp.access.{Auth, OauthMetadata, Tokens}
 import whitelabel.captal.mcp.apps.{RunFeed, RunRoutes, ScriptDelivery, UiRoutes}
-import whitelabel.captal.core.application.queries.DispatchQuery
+import whitelabel.captal.core.application.queries.management.DispatchQuery
 import whitelabel.captal.mcp.aws.{DeployTargets, DispatchRules, InfraSteps, InfraStore}
 import whitelabel.captal.mcp.protocol.{Skills, SkillsExtension}
 import whitelabel.captal.mcp.resources.Readiness

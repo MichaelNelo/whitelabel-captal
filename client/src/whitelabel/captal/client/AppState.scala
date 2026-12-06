@@ -2,7 +2,10 @@ package whitelabel.captal.client
 
 import com.raquo.laminar.api.L.*
 import whitelabel.captal.core.application.Phase
-import whitelabel.captal.core.application.commands.{NextAdvertiserSurvey, NextIdentificationSurvey}
+import whitelabel.captal.core.application.commands.portal.{
+  NextAdvertiserSurvey,
+  NextIdentificationSurvey
+}
 import whitelabel.captal.messages.ApiError
 
 object AppState:

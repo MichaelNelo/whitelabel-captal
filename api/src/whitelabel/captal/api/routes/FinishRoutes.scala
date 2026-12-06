@@ -4,7 +4,7 @@ import whitelabel.captal.api.session.SessionCookieConfig
 import whitelabel.captal.api.wire.given
 import whitelabel.captal.api.WireCheck.implementReadable
 import whitelabel.captal.api.{ApiBase, ApiErrors, SessionEndpoint}
-import whitelabel.captal.core.application.commands.*
+import whitelabel.captal.core.application.commands.portal.*
 import whitelabel.captal.core.application.{Flow, Phase}
 import whitelabel.captal.messages.{ApiError, StatusResponse}
 import whitelabel.captal.platform.schema.QuillSqlite

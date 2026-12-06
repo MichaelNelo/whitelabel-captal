@@ -1,12 +1,12 @@
 package whitelabel.captal.mcp.tools
 
 import com.jamesward.ziohttp.mcp.*
-import whitelabel.captal.core.application.commands.{
+import whitelabel.captal.core.application.commands.management.{
   PublishTermsVersionCommand,
   RemoveTermsTranslationCommand,
   SetTermsTranslationCommand
 }
-import whitelabel.captal.core.application.queries.{TermsInForceQuery, TermsReport}
+import whitelabel.captal.core.application.queries.management.{TermsInForceQuery, TermsReport}
 import whitelabel.captal.core.terms.TermsTranslation
 import whitelabel.captal.mcp.access.Auth
 import whitelabel.captal.mcp.protocol.{McpSchema, ToolSchema}

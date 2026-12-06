@@ -1,7 +1,8 @@
 package whitelabel.captal.mcp.tools
 
 import whitelabel.captal.core.advertiser.Advertiser
-import whitelabel.captal.core.application.commands.{
+import whitelabel.captal.core.application.commands.Handler
+import whitelabel.captal.core.application.commands.management.{
   AddQuestionCommand,
   AddQuestionHandler,
   AnswersKept,
@@ -12,7 +13,6 @@ import whitelabel.captal.core.application.commands.{
   CreateAdvertiserHandler,
   CreateSurveyCommand,
   CreateSurveyHandler,
-  Handler,
   QuestionActivity,
   QuestionPlaced,
   ReinstateQuestionCommand,

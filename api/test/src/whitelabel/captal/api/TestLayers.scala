@@ -15,6 +15,7 @@ import whitelabel.captal.api.routes.{
 }
 import whitelabel.captal.api.session.{CurrentLocation, SessionCookieConfig, UserCookieConfig}
 import whitelabel.captal.core.application.commands.*
+import whitelabel.captal.core.application.commands.portal.*
 import whitelabel.captal.core.application.{
   Event,
   EventHandler,

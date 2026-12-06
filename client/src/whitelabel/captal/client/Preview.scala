@@ -16,7 +16,7 @@ import whitelabel.captal.client.views.{
   ReadyView,
   WelcomeView
 }
-import whitelabel.captal.core.application.commands.{
+import whitelabel.captal.core.application.commands.portal.{
   NextAdvertiserSurvey,
   NextIdentificationSurvey,
   NextVideo

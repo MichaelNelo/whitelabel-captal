@@ -1,11 +1,11 @@
 package whitelabel.captal.mcp.tools
 
 import com.jamesward.ziohttp.mcp.*
-import whitelabel.captal.core.application.commands.{
+import whitelabel.captal.core.application.commands.management.{
   CreateLocationCommand,
   RequireFingerprintCommand
 }
-import whitelabel.captal.core.application.queries.{ListLocationsQuery, LocationSummary}
+import whitelabel.captal.core.application.queries.management.{ListLocationsQuery, LocationSummary}
 import whitelabel.captal.core.location.{Location, LocationId, Slug, State}
 import whitelabel.captal.mcp.access.Auth
 import whitelabel.captal.mcp.protocol.{McpSchema, ToolSchema}

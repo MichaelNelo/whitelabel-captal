@@ -3,8 +3,11 @@ package whitelabel.captal.mcp.tools
 import java.time.Duration
 
 import com.jamesward.ziohttp.mcp.*
-import whitelabel.captal.core.application.commands.ChangeRecoveryPolicyCommand
-import whitelabel.captal.core.application.queries.{RecoveryPolicyOfQuery, RecoveryPolicyReport}
+import whitelabel.captal.core.application.commands.management.ChangeRecoveryPolicyCommand
+import whitelabel.captal.core.application.queries.management.{
+  RecoveryPolicyOfQuery,
+  RecoveryPolicyReport
+}
 import whitelabel.captal.core.location.Slug
 import whitelabel.captal.core.recovery.{PolicyOverrides, PolicySetting}
 import whitelabel.captal.mcp.access.Auth

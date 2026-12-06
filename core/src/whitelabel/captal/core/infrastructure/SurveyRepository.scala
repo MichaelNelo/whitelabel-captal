@@ -1,6 +1,9 @@
 package whitelabel.captal.core.infrastructure
 
-import whitelabel.captal.core.application.commands.{NextAdvertiserSurvey, NextIdentificationSurvey}
+import whitelabel.captal.core.application.commands.portal.{
+  NextAdvertiserSurvey,
+  NextIdentificationSurvey
+}
 import whitelabel.captal.core.survey.{State, Survey}
 import whitelabel.captal.core.{survey, video}
 
