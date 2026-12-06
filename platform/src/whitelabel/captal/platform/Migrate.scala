@@ -22,12 +22,21 @@ object Migrate extends ZIOAppDefault:
   val ApiHistoryTable: String = fly4sConfig.table
 
   /** Runs one set of migrations against one history table. Takes [[Lock]] itself, so callers must
-    * not.
+    * not. The API's history is first brought to the dated versions ([[MigrationHistory]]), under
+    * the lock, so that no migrator reads it before it is.
     */
   def migrateTo(url: String, location: String, historyTable: String): Task[Int] = ZIO.scoped:
     for
-      locks    <- Redlock.layer.build.map(_.get)
-      _        <- Lock.hold(locks)
+      locks     <- Redlock.layer.build.map(_.get)
+      _         <- Lock.hold(locks)
+      converted <-
+        if historyTable == ApiHistoryTable then
+          MigrationHistory.convert(url, historyTable)
+        else
+          ZIO.succeed(0)
+      _ <-
+        ZIO.when(converted > 0)(
+          ZIO.logInfo(s"Migrations' history brought to the dated versions: $converted rows"))
       executed <- Fly4s
         .makeFor[Task](
           ZIO.attempt(RqliteDataSource.create(url)),
