@@ -1,7 +1,7 @@
 ---
 name: add-event-handler
 description: Use when adding a new domain event + handler in the event-sourcing pipeline (DB persistence, session updates, side effects). Triggers on "add event", "new event handler", "domain event", "event sourcing", "agregar evento".
-version: 1.2.0
+version: 1.2.1
 ---
 
 # Add a domain event + handler
@@ -37,7 +37,7 @@ The wrapper `Event` enum in `core/.../application/Event.scala` should expose you
 
 ### 2. Emit the event from a command handler
 
-In the relevant command handler (`core/.../application/commands/<Name>.scala`), the `handle` method returns `Op[Result]` which carries events:
+In the relevant command handler (`core/.../application/commands/<context>/<Name>.scala`), the `handle` method returns `Op[Result]` which carries events:
 
 ```scala
 def handle(cmd: ChangeLocaleCommand): Op[Done] =

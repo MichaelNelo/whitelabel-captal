@@ -1,7 +1,7 @@
 ---
 name: add-command
-description: Use when adding a new command + handler in the application layer (core/application/commands/), or a query (core/application/queries/). Covers the Handler trait, Op monad, event emission, error handling, wiring as a Flow in api/Flows.scala and api/AppLayers.scala, and how a command or query the backoffice runs is wired in mcp instead. Triggers on "add command", "new command handler", "command pattern", "add query", "nuevo command", "agregar handler".
-version: 1.2.0
+description: Use when adding a new command + handler in the application layer (core/application/commands/, by context — portal/ or management/), or a query (core/application/queries/). Covers the Handler trait, Op monad, event emission, error handling, wiring as a Flow in api/Flows.scala and api/AppLayers.scala, and how a command or query the backoffice runs is wired in mcp instead. Triggers on "add command", "new command handler", "command pattern", "add query", "nuevo command", "agregar handler".
+version: 1.3.0
 ---
 
 # Add a command + handler
@@ -25,7 +25,12 @@ Read `core/src/whitelabel/captal/core/Op.scala` and `core/src/whitelabel/captal/
 
 ### 1. Pick the file location
 
-Each command lives in its own file under `core/src/whitelabel/captal/core/application/commands/<Name>.scala`. Naming conventions:
+Each command lives in its own file under `core/src/whitelabel/captal/core/application/commands/<context>/<Name>.scala`, in one of two contexts:
+
+- `portal/` — what happens while a guest is connected: entering, the journey, access, recovery, playbacks.
+- `management/` — what is defined and operated so the portal has something to serve: locations, access points and controllers, content, the recovery policy, operations on the infrastructure.
+
+The context is what the command acts on, not who triggers it: `ExpireAccessCommand` is `portal/` though a job runs it. Naming conventions:
 
 - `Provide<X>Command` — query-like command that emits "viewed" events as side effect (e.g. `ProvideNextVideoCommand`).
 - `Answer<X>Command` — user submits an answer (`AnswerEmailCommand`, `AnswerProfilingCommand`).
@@ -35,12 +40,16 @@ Each command lives in its own file under `core/src/whitelabel/captal/core/applic
 
 ```scala
 package whitelabel.captal.core.application.commands
+package portal
 
 import java.time.Instant
 import whitelabel.captal.core.survey.question.AnswerValue
 
 final case class AnswerBonusCommand(answer: AnswerValue, occurredAt: Instant)
 ```
+
+The chained package clause keeps `Handler` and `Op`, which live in `commands` itself, in scope. A
+caller imports the context: `import whitelabel.captal.core.application.commands.portal.*`.
 
 Field conventions: include `occurredAt: Instant` for any user-triggered command (the timestamp gets propagated into events).
 
@@ -164,7 +173,8 @@ tool's answer receives only its input and the result. One that finds nothing to 
 it emits no event and says so in its result (`CollectReplacedFilesCommand` answers how many files it
 deleted, `ExpirePlaybackCommand` whether it closed the playback).
 
-A query the backoffice reads has its input and its output in `core/application/queries/`, kept
+A query the backoffice reads has its input and its output in `core/application/queries/<context>/`
+— `portal/` or `management/`, as the commands — kept
 anemic — plain data, no methods; a rule the output needs is a pure function in `core`. Its
 implementation is in `platform/queries/`, an object whose `apply` (or a named factory) answers the
 `Query.Aux`, and it is built once in `mcp`'s `Queries`.

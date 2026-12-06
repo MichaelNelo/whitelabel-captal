@@ -36,7 +36,7 @@ The integration is not a module. Its moving parts are spread across five of them
   event, maps `AccessGranted` to authorize and `AccessExpired` to revoke, and on a successful
   authorize writes `Phase.Authorized` plus `accessExpiresAt` and enqueues the expiry job.
 
-| `core/src/whitelabel/captal/core/application/commands/EnterPortal.scala`
+| `core/src/whitelabel/captal/core/application/commands/portal/EnterPortal.scala`
 | `EnterPortalHandler`: the check that turns away a redirect through an access point that is not
   one of the deployed location's, which `LocationRepositoryQuill.findDeployed` reads with its
   access points.
