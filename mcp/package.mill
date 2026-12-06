@@ -332,8 +332,9 @@ object `package` extends BaseModule with Released:
         build.platform.runClasspath(),
         runClasspath())
 
-    /** Migrates both schemas against one URL, as two processes: the API's first, then the backoffice's,
-      * each taking the migrations' lock in the suite's Redis at `redis`.
+    /** Migrates one URL through both entry points, as two processes: the API's `Migrate` first, then
+      * the backoffice's `McpMigrate`, which finds nothing left to do — one set of migrations, one
+      * history. Each takes the migrations' lock in the suite's Redis at `redis`.
       * Only `Migrate` and `McpMigrate` may run DDL here: outside `Migrate`'s DataSource wrapper a statement
       * is a silent no-op that Flyway records as applied.
       */
@@ -348,8 +349,10 @@ object `package` extends BaseModule with Released:
         val result = os
           .proc("java", "-cp", classPath.map(_.path).mkString(":"), mainClass)
           .call(env = env, check = false, stderr = os.Pipe, stdout = os.Pipe)
+        // Flyway and the logs write to stdout, so a failure says why only there.
         if result.exitCode != 0 then
-          sys.error(s"[migrate] $label failed:\n${result.err.text().trim}")
+          val said = (result.out.text() + result.err.text()).linesIterator.toSeq.takeRight(30)
+          sys.error(s"[migrate] $label failed:\n${said.mkString("\n")}")
       migrate("api schema", apiClassPath, "whitelabel.captal.platform.Migrate")
       migrate("backoffice schema", mcpClassPath, "whitelabel.captal.mcp.McpMigrate")
       url
