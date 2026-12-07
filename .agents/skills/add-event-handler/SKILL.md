@@ -1,7 +1,7 @@
 ---
 name: add-event-handler
 description: Use when adding a new domain event + handler in the event-sourcing pipeline (DB persistence, session updates, side effects). Triggers on "add event", "new event handler", "domain event", "event sourcing", "agregar evento".
-version: 1.2.1
+version: 1.4.0
 ---
 
 # Add a domain event + handler
@@ -35,6 +35,16 @@ enum UserEvent:
 
 The wrapper `Event` enum in `core/.../application/Event.scala` should expose your sub-enum via a `case User(e: UserEvent)` (or similar) if it doesn't already.
 
+Traces show every event's fields (`docs/tracing.adoc`), through the schema `platform`'s
+`traces/traceSchemas` derives for `Event`:
+
+- A field that holds a guest's email, device MAC, fingerprint or session id, or a credential, gets
+  `@sensitive(Sensitivity.<Kind>)` (`core/annotations`), unless its type is already marked in
+  `traceSchemas` (`user.Email`, `user.SessionId`, `Secret`). A `Mac` is not: mark a device's on the
+  field, leave an access point's.
+- A field of an opaque type `traceSchemas` has no schema for fails `platform`'s compile
+  (`DeriveSchema` cannot see through it): add a named `given` there, with `shownAs`.
+
 ### 2. Emit the event from a command handler
 
 In the relevant command handler (`core/.../application/commands/<context>/<Name>.scala`), the `handle` method returns `Op[Result]` which carries events:
@@ -47,31 +57,46 @@ def handle(cmd: ChangeLocaleCommand): Op[Done] =
 
 ### 3. Create the handler
 
-In `platform/src/whitelabel/captal/platform/eventhandlers/<Name>Handler.scala`:
+In `platform/src/whitelabel/captal/platform/eventhandlers/<context>/<Name>Handler.scala`, where
+`<context>` is `portal` for a handler of the guest's chain (the API's) and `management` for one of
+the backoffice's, as `core`'s commands are split. A handler both chains run sits at
+`eventhandlers/` itself, beside `DbEventHandler`, which the two-clause `package` below makes visible:
 
 ```scala
 package whitelabel.captal.platform.eventhandlers
+package portal
 
 import io.getquill.*
 import whitelabel.captal.core.application.Event
 import whitelabel.captal.core.user.UserEvent
 import whitelabel.captal.platform.UserRow
 import whitelabel.captal.platform.schema.{QuillSqlite, given}
-import whitelabel.captal.platform.session.SessionContext
 import zio.*
 
-class UserLocaleChangedHandler(ctx: SessionContext) extends DbEventHandler[Event]:
-  def handle(events: List[Event], quill: QuillSqlite): Task[Unit] =
-    import quill.*
-    val updates = events.collect:
-      case Event.User(UserEvent.UserLocaleChanged(uid, locale, _)) =>
-        (uid, locale)
-    ZIO.foreachDiscard(updates) { (uid, locale) =>
-      run(query[UserRow].filter(_.id == lift(uid)).update(_.locale -> lift(locale))).unit
-    }
+object UserLocaleChangedHandler:
+  def apply(): DbEventHandler[Event] = DbEventHandler.cases[Event]:
+    case Event.User(UserEvent.UserLocaleChanged(uid, locale, _)) =>
+      (quill: QuillSqlite) =>
+        import quill.*
+        run(query[UserRow].filter(_.id == lift(uid)).update(_.locale -> lift(locale))).unit
 ```
 
-Use the existing handlers in `platform/.../eventhandlers/` as patterns: `UserPersistenceHandler`, `AnswerPersistenceHandler`, `SessionPhaseHandler` etc.
+Build it from the cases it acts on, never as a bare `new DbEventHandler`: the factory is what lets
+`handles` say which events concern it, and a trace leave it out when none do
+(`docs/tracing.adoc`).
+
+- `DbEventHandler.cases(pf)` — each matching event in turn, as above (`DevicePersistenceHandler`,
+  `RecoveryHandler`).
+- `DbEventHandler.collecting(pf)(write)` — `pf` selects the events and reads what you need of each;
+  `write(selected, quill)` gets them all at once, and does not run when there are none. For one
+  statement over all of them, or a decision from all of them together (`AnswerPersistenceHandler`,
+  `SessionPhaseHandler`). Pass the partial function as a `private val` of its own —
+  `collecting(answers): (answered, quill) =>` — not as a literal: `collecting { … }: (a, b) =>`
+  parses as a lambda's parameters, and scalafmt strips the parentheses of `collecting({ … }):`
+  back to that.
+
+A post-commit handler uses `core`'s `EventHandler.cases[Task, Event]` and
+`EventHandler.collecting[Task, Event, A]` the same way (`PlaybackHandler`, `UnifiAccessHandler`).
 
 ### 4. Register the handler in the chain
 
@@ -82,14 +107,18 @@ handler. `Main.scala` holds no layer definitions — it is only the startup sequ
 **Transactional (DB write)** — within the `dbHandler` chain:
 
 ```scala
-val dbHandler = EventLogHandler(ctx)
-  .andThen(AnswerPersistenceHandler(ctx))
-  .andThen(UserPersistenceHandler(ctx))
-  .andThen(UserLocaleChangedHandler(ctx))   // NEW (transactional)
-  .andThen(SessionPhaseHandler(ctx, ...))
+val dbHandler = traces
+  .dbEvents("EventLog")(EventLogHandler(ctx))
+  .andThen(traces.dbEvents("AnswerPersistence")(AnswerPersistenceHandler(ctx)))
+  .andThen(traces.dbEvents("UserPersistence")(UserPersistenceHandler(ctx)))
+  .andThen(traces.dbEvents("UserLocaleChanged")(UserLocaleChangedHandler()))   // NEW (transactional)
+  .andThen(traces.dbEvents("SessionPhase")(SessionPhaseHandler(ctx, ...)))
   ...
 val transactional = TransactionalEventHandler(dbHandler, quill)
 ```
+
+Each one through `traces.dbEvents(name)` (a post-commit one through `traces.events(name)`): its span
+in a trace, named after it, with the events it acted on.
 
 **Post-commit (external side-effect)** — after the transactional wrapper:
 

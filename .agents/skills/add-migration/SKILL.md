@@ -1,7 +1,7 @@
 ---
 name: add-migration
 description: Use when adding a new Flyway migration to evolve the rqlite schema. Triggers on "add migration", "new migration", "alter table", "schema change", "migración db", "nueva columna".
-version: 2.0.0
+version: 2.1.0
 ---
 
 # Add a Flyway migration
@@ -11,7 +11,7 @@ version: 2.0.0
 Any persisted change to the schema (new column, new table, index, soft-delete flag), the
 portal's tables and the backoffice's own (`mcp_tokens`, `mcp_deploy_runs`) alike — one set of
 migrations under `platform/resources/db/migration`, one history. Migrations run via
-`platform.Migrate` when the API process starts, before it builds its layers, on every location task
+`platform.schema.Migrate` when the API process starts, before it builds its layers, on every location task
 that boots on the `captal-api` image, and via `McpMigrate` when the backoffice starts — there is no
 separate provisioning task.
 
@@ -50,6 +50,13 @@ CREATE INDEX idx_users_locale ON users(locale);
 - **`NOT NULL` requires a `DEFAULT`** for `ADD COLUMN` (legacy rows need a value).
 - **Foreign keys** are declared but rqlite doesn't enforce them by default — don't rely on FK cascades.
 - **No transactional DDL** in SQLite — if a migration fails mid-way the partial change persists. Keep migrations atomic in intent.
+- **A statement with a `;` inside it — a trigger's `BEGIN … END` — cannot be a script.** The rqlite
+  driver cuts a plain statement at every `;` outside quotes and comments, so rqlite gets the
+  trigger in pieces and answers `incomplete input`. Write that migration as a class instead,
+  `platform/src/db/migration/V<YYYYMMDDHHMMSS>__<name>.scala`, extending Flyway's
+  `BaseJavaMigration`: it sends the statement through a `PreparedStatement`, which the driver
+  sends whole, and returns the statement's CRC32 from `getChecksum` so an edit is refused as one to a
+  script is. `V20261207055706__add_playbacks_current_file_check` is the example.
 
 ### 4. Add the corresponding row field
 
