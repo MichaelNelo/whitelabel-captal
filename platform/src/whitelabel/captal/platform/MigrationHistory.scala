@@ -75,8 +75,9 @@ object MigrationHistory:
   /** Rewrites the history in `historyTable` to the dated versions, and folds the backoffice's into
     * it: in one transaction, or not at all. Answers how many rows it rewrote; none when the history
     * is dated already, or there is none yet. Fails without writing on a history it does not know —
-    * a version in neither list — rather than guess where that migration goes, and on the API's old
-    * history with no backoffice history beside it, which no order of migrations can complete.
+    * a version neither old nor dated — rather than guess where that migration goes, and on the
+    * API's old history with no backoffice history beside it, which no order of migrations can
+    * complete.
     */
   def convert(url: String, historyTable: String): Task[Int] = ZIO.attemptBlocking:
     val connection = RqliteDataSource.create(url).getConnection()
@@ -99,7 +100,11 @@ object MigrationHistory:
           s"SELECT version FROM $table WHERE type <> 'BASELINE' AND version IS NOT NULL")
       Iterator.continually(result).takeWhile(_.next()).map(_.getString(1)).toList
 
-    val dated = (Api ++ Backoffice).map((_, script) => versionOf(script)).toSet
+    /** Written as the date and time its migration was, `YYYYMMDDHHMMSS`: every renamed one, and
+      * every one written since, which no list here could name in advance.
+      */
+    def dated(version: String): Boolean = version.length == 14 && version.forall(_.isDigit)
+
     val backoffice = exists(BackofficeTable)
     if !exists(historyTable) then
       if backoffice then
@@ -107,7 +112,7 @@ object MigrationHistory:
           s"$BackofficeTable exists without $historyTable: a history this cannot place")
       0
     else
-      val apiOld = versions(historyTable).filterNot(dated.contains)
+      val apiOld = versions(historyTable).filterNot(dated)
       val backofficeOld =
         if backoffice then
           versions(BackofficeTable)
