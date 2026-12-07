@@ -26,6 +26,8 @@ import whitelabel.captal.mcp.aws.DispatchRules
 import whitelabel.captal.platform.OperatorContext
 import whitelabel.captal.platform.eventhandlers.management.LocationPersistenceHandler
 import whitelabel.captal.platform.eventhandlers.{EventLogHandler, TransactionalEventHandler}
+import whitelabel.captal.platform.locks.DistributedLock
+import whitelabel.captal.platform.operations.AccessPointLock
 import whitelabel.captal.platform.repositories.LocationRepositoryQuill
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.traces.Traces
@@ -93,29 +95,36 @@ object LocationFlows:
         .execute(command)
         .tap(_ => dispatch.write(DispatchQuery.Of(macs(command)))))
 
+  /** Under [[AccessPointLock]]: a deployed location takes an access point registered or moved to it
+    * at once.
+    */
   private def register(
       quill: QuillSqlite,
       operators: OperatorContext,
       dispatch: DispatchRules,
+      locks: DistributedLock,
       traces: Traces) =
     dispatching(dispatch, traces)((c: RegisterAccessPointCommand) => Set(c.mac))(
-      chained(quill, operators, traces)(repositories =>
-        RegisterAccessPointHandler[Task](
-          repositories,
-          repositories,
-          LocationRepositoryQuill.controllers(quill))))
+      AccessPointLock.holding(locks, (_: RegisterAccessPointCommand) => true)(
+        chained(quill, operators, traces)(repositories =>
+          RegisterAccessPointHandler[Task](
+            repositories,
+            repositories,
+            LocationRepositoryQuill.controllers(quill)))))
 
   private def update(
       quill: QuillSqlite,
       operators: OperatorContext,
       dispatch: DispatchRules,
+      locks: DistributedLock,
       traces: Traces) =
     dispatching(dispatch, traces)((c: UpdateAccessPointCommand) => Set(c.mac) ++ c.newMac)(
-      chained(quill, operators, traces)(repositories =>
-        UpdateAccessPointHandler[Task](
-          repositories,
-          repositories,
-          LocationRepositoryQuill.controllers(quill))))
+      AccessPointLock.holding(locks, (_: UpdateAccessPointCommand) => true)(
+        chained(quill, operators, traces)(repositories =>
+          UpdateAccessPointHandler[Task](
+            repositories,
+            repositories,
+            LocationRepositoryQuill.controllers(quill)))))
 
   /** Where a controller is, or its token, decides no access point's dispatch: no rule is written.
     */
@@ -137,13 +146,14 @@ object LocationFlows:
         RemoveAccessPointHandler[Task](repositories, repositories)))
 
   val registerAccessPoint: ZLayer[
-    QuillSqlite & OperatorContext & DispatchRules & Traces,
+    QuillSqlite & OperatorContext & DispatchRules & DistributedLock & Traces,
     Nothing,
     RegisterAccessPoint] = ZLayer.fromFunction(register)
 
-  val updateAccessPoint
-      : ZLayer[QuillSqlite & OperatorContext & DispatchRules & Traces, Nothing, UpdateAccessPoint] =
-    ZLayer.fromFunction(update)
+  val updateAccessPoint: ZLayer[
+    QuillSqlite & OperatorContext & DispatchRules & DistributedLock & Traces,
+    Nothing,
+    UpdateAccessPoint] = ZLayer.fromFunction(update)
 
   val removeAccessPoint
       : ZLayer[QuillSqlite & OperatorContext & DispatchRules & Traces, Nothing, RemoveAccessPoint] =
@@ -162,13 +172,14 @@ object LocationFlows:
   def environment(
       quill: QuillSqlite,
       operators: OperatorContext,
+      locks: DistributedLock,
       traces: Traces,
       dispatch: DispatchRules = DispatchRules.off): ZEnvironment[All] = ZEnvironment
     .empty
     .add[Create](creating(quill, operators, traces))
     .add[RequireFingerprint](requiring(quill, operators, traces))
-    .add[RegisterAccessPoint](register(quill, operators, dispatch, traces))
-    .add[UpdateAccessPoint](update(quill, operators, dispatch, traces))
+    .add[RegisterAccessPoint](register(quill, operators, dispatch, locks, traces))
+    .add[UpdateAccessPoint](update(quill, operators, dispatch, locks, traces))
     .add[RemoveAccessPoint](remove(quill, operators, dispatch, traces))
     .add[UpdateController](changeController(quill, operators, traces))
     .add[RemoveController](retireController(quill, operators, traces))

@@ -242,9 +242,8 @@ object LocationPersistenceHandler:
         row.accessPointId == lift(AccessPoints.idOf(mac)) &&
           row.locationId == lift(location.asString))).map(_.headOption)
 
-  /** The location takes the access point `mac`; a commit that finds another location took it fails
-    * on the table's primary key, as a run's start does
-    * ([[whitelabel.captal.platform.operations.AccessPointTaking]]).
+  /** The location takes the access point `mac`. That no other location has is the command's to
+    * read, under [[whitelabel.captal.platform.operations.AccessPointLock]], as a run's start does.
     */
   private def take(
       quill: QuillSqlite,

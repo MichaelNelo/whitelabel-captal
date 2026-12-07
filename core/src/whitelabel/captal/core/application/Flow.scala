@@ -2,6 +2,7 @@ package whitelabel.captal.core.application
 
 import cats.MonadThrow
 import cats.data.NonEmptyChain
+import cats.effect.kernel.MonadCancelThrow
 import cats.syntax.flatMap.*
 import cats.syntax.functor.*
 import whitelabel.captal.core.Op
@@ -33,4 +34,17 @@ object Flow:
           (events, value) = result
           _ <- eventHandler.handle(events)
         yield value
+
+  extension [F[_], C, R](flow: Flow.Aux[F, C, R])
+    /** The same flow, run once `acquire` has taken what its command needs and let go by `release`
+      * however it ends: held from the command reading what it decides on to the event handler
+      * writing what it decided, so the reading is still true when the writing lands.
+      */
+    def holding[A](acquire: C => F[A], release: A => F[Unit])(using
+        F: MonadCancelThrow[F]): Flow.Aux[F, C, R] =
+      new Flow[F, C]:
+        type Result = R
+
+        def execute(command: C): F[R] =
+          F.bracket(acquire(command))(_ => flow.execute(command))(release)
 end Flow

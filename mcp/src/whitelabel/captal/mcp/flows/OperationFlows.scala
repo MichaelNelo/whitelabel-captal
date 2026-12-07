@@ -15,6 +15,7 @@ import whitelabel.captal.platform.eventhandlers.management.{
 import whitelabel.captal.platform.eventhandlers.{EventLogHandler, TransactionalEventHandler}
 import whitelabel.captal.platform.locks.DistributedLock
 import whitelabel.captal.platform.operations.{
+  AccessPointLock,
   AccessPointTaking,
   OperationLock,
   OperationQueue,
@@ -33,11 +34,13 @@ import zio.interop.catz.*
 
 /** A location's operations as flows, composed once: one starts a run, the other ends it.
   *
-  * Starting takes the location's lock in Redis for the run, then writes the run — and, for a deploy
-  * or a resume, the access points it takes ([[AccessPointTaking]]) — in one transaction and queues
-  * it for [[OperationRunner]] — data only, so no handler here runs a flow — keeping the lock for
-  * the runner; a start that fails lets it go. Ending writes the location's new state and closes the
-  * run in one transaction; the runner lets the lock go after it.
+  * A deploy's or a resume's start runs under [[AccessPointLock]], from the command reading its
+  * access points free to the commit. Starting takes the location's lock in Redis for the run, then
+  * writes the run — and, for a deploy or a resume, the access points it takes
+  * ([[AccessPointTaking]]) — in one transaction and queues it for [[OperationRunner]] — data only,
+  * so no handler here runs a flow — keeping the lock for the runner; a start that fails lets it go.
+  * Ending writes the location's new state and closes the run in one transaction; the runner lets
+  * the lock go after it.
   */
 object OperationFlows:
   type Start = Flow.Aux[Task, StartOperationCommand, Unit]
@@ -50,24 +53,24 @@ object OperationFlows:
       locks: DistributedLock,
       traces: Traces): Start =
     val locations = LocationRepositoryQuill(quill)
-    traces(
-      StartOperationHandler[Task](
-        locations,
-        locations,
-        RunRepositoryQuill(quill, locks),
-        TermsRepositoryQuill(quill)),
-      OperationLock.taking(locks)(
-        AccessPointTaking
-          .refusing(locations)(
-            TransactionalEventHandler(
-              traces
-                .dbEvents("RunPersistence")(RunPersistenceHandler())
-                .andThen(traces.dbEvents("AccessPointTaking")(AccessPointTaking.handler()))
-                .andThen(traces.dbEvents("EventLog")(EventLogHandler.forOperator(operators))),
-              quill
-            ))
-          .andThen(traces.events("OperationQueue")(OperationQueueHandler(queue))))
-    )
+    AccessPointLock.holding(
+      locks,
+      (command: StartOperationCommand) => AccessPointLock.takes(command.operation))(
+      traces(
+        StartOperationHandler[Task](
+          locations,
+          locations,
+          RunRepositoryQuill(quill, locks),
+          TermsRepositoryQuill(quill)),
+        OperationLock.taking(locks)(
+          TransactionalEventHandler(
+            traces
+              .dbEvents("RunPersistence")(RunPersistenceHandler())
+              .andThen(traces.dbEvents("AccessPointTaking")(AccessPointTaking.handler()))
+              .andThen(traces.dbEvents("EventLog")(EventLogHandler.forOperator(operators))),
+            quill
+          ).andThen(traces.events("OperationQueue")(OperationQueueHandler(queue))))
+      ))
   end start
 
   def complete(

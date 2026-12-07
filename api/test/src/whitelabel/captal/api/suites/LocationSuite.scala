@@ -20,22 +20,26 @@ import whitelabel.captal.core.location.{
   Slug,
   State
 }
+import whitelabel.captal.core.infrastructure.RunRepository
 import whitelabel.captal.core.operation.{
   Event as OperationEvent,
   Operation,
+  Run,
   RunId,
+  RunState,
   Step,
   StepFailure
 }
+import whitelabel.captal.platform.{Operator as Calling, OperatorContext}
 import whitelabel.captal.platform.eventhandlers.management.LocationPersistenceHandler
 import whitelabel.captal.platform.eventhandlers.{EventLogHandler, TransactionalEventHandler}
-import whitelabel.captal.platform.operations.AccessPointTaking
-import whitelabel.captal.platform.repositories.LocationRepositoryQuill
+import whitelabel.captal.platform.locks.{Acquired, Redlock}
+import whitelabel.captal.platform.operations.{AccessPointLock, AccessPointTaking, AccessPointsBusy}
+import whitelabel.captal.platform.repositories.{LocationRepositoryQuill, TermsRepositoryQuill}
 import whitelabel.captal.platform.schema.QuillSqlite
-import whitelabel.captal.platform.{Operator as Calling, OperatorContext}
 import zio.interop.catz.*
 import zio.test.*
-import zio.{Task, ZIO}
+import zio.{Ref, System, Task, ZIO}
 
 /** The location's commands against the database, through the handler chain the backoffice runs them
   * with: what they write is what the repository reads back, and the rules that read the database —
@@ -81,9 +85,12 @@ object LocationSuite:
     private val requiring = Flow(RequireFingerprintHandler[Task](repo), events)
     private val changing = Flow(UpdateControllerHandler[Task](controllers), events)
     private val retiring = Flow(RemoveControllerHandler[Task](controllers), events)
-    private val starting =
-      AccessPointTaking.refusing(repo)(
-        TransactionalEventHandler(AccessPointTaking.handler(), quill))
+    // Through `core`'s command, which reads whether another location took the access points: what
+    // keeps two starts from both reading them free is the lock the backoffice holds around it
+    // (`AccessPointLock`), not anything here.
+    private val starting = Flow(
+      StartOperationHandler[Task](repo, repo, NoRuns, TermsRepositoryQuill(quill)),
+      TransactionalEventHandler(AccessPointTaking.handler(), quill))
     private val ending = TransactionalEventHandler(
       LocationPersistenceHandler().andThen(AccessPointTaking.handler()),
       quill)
@@ -116,21 +123,9 @@ object LocationSuite:
 
     def removeController(id: ControllerId) = retiring.execute(RemoveControllerCommand(id, Now))
 
-    /** The run `run` of `operation` on the location starts: what the backoffice writes once `core`
-      * let it.
-      */
-    def start(slug: Slug, operation: Operation, run: String) = starting.handle(
-      List(
-        Event.Operation(
-          OperationEvent.OperationStarted(
-            RunId(run),
-            idOf(slug),
-            slug,
-            operation,
-            Nil,
-            None,
-            Operator,
-            Now))))
+    /** The run `run` of `operation` on the location starts, if `core` lets it. */
+    def start(slug: Slug, operation: Operation, run: String) = starting.execute(
+      StartOperationCommand(slug, operation, None, RunId(run), Operator, Now))
 
     /** The run `run` of `operation` succeeds, moving the location where it leads. */
     def succeed(slug: Slug, operation: Operation, run: String) = ending.handle(
@@ -163,6 +158,14 @@ object LocationSuite:
   end Commands
 
   private val commands = ZIO.serviceWith[QuillSqlite](Commands(_))
+
+  /** No run going on any location, and none left part way: the start's other half, which these
+    * specs leave to the backoffice's.
+    */
+  private object NoRuns extends RunRepository[Task]:
+    def going(location: LocationId): Task[Option[RunId]] = ZIO.none
+    def unfinished(location: LocationId): Task[Option[Run[RunState]]] = ZIO.none
+    def findStarted(run: RunId): Task[Option[Run[RunState.Started]]] = ZIO.none
 
   /** The location errors a command was refused with; none when it was accepted. */
   private def refusal[A](command: Task[A]): Task[List[LocationError]] = command
@@ -381,5 +384,30 @@ object LocationSuite:
             refused == List(LocationError.ControllerInUse(first, 1)),
             gone.isEmpty,
             orphans.forall(_.isEmpty))
+        ,
+        test(
+          "a change that would take access points while another does is refused, running nothing"):
+          ZIO.scoped:
+            for
+              // From the real environment: ZIO Test's `TestSystem` has no `REDIS_LOCK_ADDRESSES`.
+              locks <- ZIO.withSystem(System.SystemLive)(Redlock.layer.build).map(_.get)
+              ran   <- Ref.make(0)
+              flow =
+                new Flow[Task, Unit]:
+                  type Result = Unit
+                  def execute(command: Unit): Task[Unit] = ran.update(_ + 1)
+              locked = AccessPointLock.holding(locks, (_: Unit) => true)(flow)
+              _ <- locks.acquire(AccessPointLock.Resource, "another-change", AccessPointLock.Ttl)
+              refused <- locked.execute(()).either
+              _       <- locks.release(AccessPointLock.Resource, "another-change")
+              _       <- locked.execute(())
+              // Let go once it ran: a third change takes it.
+              after <- locks.acquire(AccessPointLock.Resource, "third-change", AccessPointLock.Ttl)
+              _     <- locks.release(AccessPointLock.Resource, "third-change")
+              times <- ran.get
+            yield assertTrue(
+              refused == Left(AccessPointsBusy()),
+              times == 1,
+              after.isInstanceOf[Acquired.Held])
       )
 end LocationSuite

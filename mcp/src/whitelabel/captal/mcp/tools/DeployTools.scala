@@ -20,7 +20,7 @@ import whitelabel.captal.mcp.flows.{OperationFlows, Queries}
 import whitelabel.captal.mcp.protocol.{McpSchema, ToolSchema}
 import whitelabel.captal.platform.aws.AssetStore
 import whitelabel.captal.platform.locks.LockUnavailable
-import whitelabel.captal.platform.operations.{RunRecords, TransitionTaken}
+import whitelabel.captal.platform.operations.{AccessPointsBusy, RunRecords, TransitionTaken}
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.{Operator, OperatorContext}
 import zio.*
@@ -176,6 +176,8 @@ object DeployTools:
             s"Could not tell whether an operation is going on '${cmd
                 .slug
                 .asString}': not enough of the lock's Redis instances answered in time. Nothing was started; try again in a moment.")
+        case busy: AccessPointsBusy =>
+          ZIO.fail(s"Nothing was started on '${cmd.slug.asString}'. ${busy.getMessage}")
         case other =>
           ZIO.die(other)
       },

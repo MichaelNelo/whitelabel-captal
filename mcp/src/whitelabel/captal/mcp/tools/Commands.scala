@@ -5,6 +5,8 @@ import com.jamesward.ziohttp.mcp.McpToolContext
 import whitelabel.captal.core.application.queries.Query
 import whitelabel.captal.core.application.{Error as AppError, Flow}
 import whitelabel.captal.mcp.access.Auth
+import whitelabel.captal.platform.locks.LockUnavailable
+import whitelabel.captal.platform.operations.AccessPointsBusy
 import whitelabel.captal.platform.{Operator, OperatorContext}
 import zio.*
 
@@ -19,6 +21,10 @@ object Commands:
     .catchAll:
       case Flow.HandlerError(errors) =>
         ZIO.fail(errors.toList.map(describe).mkString(" "))
+      // Refused by a lock rather than by `core`, before anything was read or written: its own
+      // words are what the operator reads.
+      case refused @ (_: AccessPointsBusy | _: LockUnavailable) =>
+        ZIO.fail(refused.getMessage)
       case defect =>
         ZIO.die(defect)
 

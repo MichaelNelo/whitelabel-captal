@@ -427,7 +427,7 @@ object DeployE2ESpec extends ZIOSpecDefault:
         .statelessRoutes
         .provideEnvironment(
           env.add(tracing).add[Operators](operators).add[OperationFlows.Start](start) ++
-            LocationFlows.environment(env.get[QuillSqlite], operators, traces, dispatch) ++
+            LocationFlows.environment(env.get[QuillSqlite], operators, locks, traces, dispatch) ++
             ContentFlows.environment(env.get[QuillSqlite], operators, traces) ++
             AssetFlows.environment(env.get[QuillSqlite], operators, env.get[AssetStore], traces) ++
             VideoFlows.environment(env.get[QuillSqlite], operators, env.get[AssetStore], traces) ++
