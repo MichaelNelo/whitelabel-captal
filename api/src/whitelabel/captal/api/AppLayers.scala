@@ -161,6 +161,7 @@ private[api] object AppLayers:
       Flows.redeemRecoveryFlowLayer,
       Flows.expireAccessFlowLayer,
       RecoveryFeed.layer,
+      PlaybackHolds.layer,
       JobQueue.layer,
       JobRunner.layer,
       ZLayer.fromFunction((s: ServerSettings) => s.config)

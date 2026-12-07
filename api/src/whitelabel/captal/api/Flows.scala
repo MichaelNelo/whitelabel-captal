@@ -59,7 +59,7 @@ private[api] object Flows:
     */
   val eventHandlerLayer: ZLayer[
     QuillSqlite & SessionContext & CurrentLocation & SessionService & UnifiClient & JobQueue &
-      Traces,
+      PlaybackHolds & Traces,
     Nothing,
     EventHandler[Task, Event]] = ZLayer.fromFunction:
     (
@@ -69,6 +69,7 @@ private[api] object Flows:
         sessionService: SessionService,
         unifiClient: UnifiClient,
         jobQueue: JobQueue,
+        holds: PlaybackHolds,
         traces: Traces) =>
       val dbHandler = traces
         .dbEvents("EventLog")(EventLogHandler(ctx))
@@ -92,8 +93,9 @@ private[api] object Flows:
         sessionService,
         unifiClient,
         jobQueue)
+      // A start the dev endpoints held waits ahead of the transaction; nothing else ever does.
       // After the commit: a UniFi call failing must not undo the chain.
-      transactional.andThen(traces.events("UnifiAccess")(unifiAccess))
+      holds.handler.andThen(transactional).andThen(traces.events("UnifiAccess")(unifiAccess))
 
   /** The UniFi controller of the served location's access point a session came through, read on
     * every call. Without a location (dev, standalone), or a session without an AP, there is none.

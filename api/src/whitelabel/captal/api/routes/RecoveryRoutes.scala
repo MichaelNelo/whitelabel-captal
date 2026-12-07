@@ -1,15 +1,22 @@
 package whitelabel.captal.api.routes
 
-import java.time.Instant
-
-import whitelabel.captal.api.WireCheck.implementReadable
 import whitelabel.captal.api.session.SessionCookieConfig
 import whitelabel.captal.api.wire.given
-import whitelabel.captal.api.{ApiBase, ApiErrors, RecoveryFeed, SessionEndpoint, WireCheck}
+import whitelabel.captal.api.WireCheck.implementReadable
+import whitelabel.captal.api.{
+  ApiBase,
+  ApiErrors,
+  PlaybackHolds,
+  RecoveryFeed,
+  SessionEndpoint,
+  WireCheck
+}
 import whitelabel.captal.core.application.Flow
 import whitelabel.captal.core.application.commands.portal.*
-import whitelabel.captal.core.infrastructure.SessionData
 import whitelabel.captal.core.recovery.{ClientReport, ErrorId, Frame}
+import java.time.Instant
+
+import whitelabel.captal.core.infrastructure.SessionData
 import whitelabel.captal.messages.{
   ApiError,
   ClientErrorReport,
@@ -21,9 +28,9 @@ import whitelabel.captal.messages.{
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.session.{SessionContext, SessionService}
 import zio.*
-import zio.http.*
 import zio.http.codec.{HeaderCodec, PathCodec}
 import zio.http.endpoint.Endpoint
+import zio.http.*
 import zio.stream.ZStream
 
 object RecoveryRoutes:
@@ -43,8 +50,8 @@ object RecoveryRoutes:
     */
   val KeepAlive: Duration = 15.seconds
 
-  val layer: ZLayer[SessionCookieConfig & ApiBase, Nothing, RecoveryRoutes] = ZLayer.fromFunction(
-    RecoveryRoutes(_, _))
+  val layer: ZLayer[SessionCookieConfig & ApiBase & PlaybackHolds, Nothing, RecoveryRoutes] = ZLayer
+    .fromFunction(RecoveryRoutes(_, _, _))
 
   private[routes] def toCause(request: RecoveryRequest): Either[ApiError, RecoveryCause] =
     (request.serverErrorId, request.report) match
@@ -71,7 +78,7 @@ end RecoveryRoutes
   * error can happen in all of them. In the final phases there is no way out, and the answer is
   * `Unrecoverable` with the code staff can look the error up by.
   */
-final class RecoveryRoutes(cookieConfig: SessionCookieConfig, base: ApiBase):
+final class RecoveryRoutes(cookieConfig: SessionCookieConfig, base: ApiBase, holds: PlaybackHolds):
   import RecoveryRoutes.*
 
   private def session(cookie: Option[zio.http.Header.Cookie]) = SessionEndpoint.authorise(
@@ -242,6 +249,9 @@ final class RecoveryRoutes(cookieConfig: SessionCookieConfig, base: ApiBase):
     *   - `client`: nothing fails here. The answer is the page's leave to throw an error of its own
     *     (`Faults` in the client), so a bundle carrying that hook throws nothing where this is not
     *     mounted.
+    *   - `hold-playback` and `release-playback`: the session's next playback start waits between
+    *     its command and its commit until it is let go ([[PlaybackHolds]]), so a feature can
+    *     replace the file in between.
     */
   val devRoutes: Routes[FullEnv, Nothing] = Routes(
     fault.implementReadable: (kind, cookie) =>
@@ -254,10 +264,14 @@ final class RecoveryRoutes(cookieConfig: SessionCookieConfig, base: ApiBase):
                 IllegalStateException("A server error, injected through the dev endpoints"))
             case "client" =>
               ZIO.succeed(StatusResponse(current.phase, current.locale))
+            case "hold-playback" =>
+              holds.hold(current.sessionId).as(StatusResponse(current.phase, current.locale))
+            case "release-playback" =>
+              holds.release(current.sessionId).as(StatusResponse(current.phase, current.locale))
             case other =>
               ZIO.fail(
                 ApiError.InvalidRecoveryRequest(
-                  s"No fault called '$other': ask for `server` or `client`."))
+                  s"No fault called '$other': ask for `server`, `client`, `hold-playback` or `release-playback`."))
       yield response)
 
 end RecoveryRoutes

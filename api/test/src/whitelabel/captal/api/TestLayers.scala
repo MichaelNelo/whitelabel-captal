@@ -280,6 +280,7 @@ object TestLayers:
     TestUnifiClient.layer,
     TestUnifiSwitch.layer,
     JobQueue.layer,
+    PlaybackHolds.layer,
     Flows.expireAccessFlowLayer,
     JobRunner.layer,
     eventHandlerLayer,
