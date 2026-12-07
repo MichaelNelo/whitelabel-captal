@@ -13,6 +13,7 @@ import whitelabel.captal.platform.session.{
 }
 import whitelabel.captal.platform.unifi.{UnifiAccess, UnifiClient}
 import zio.*
+import zio.interop.catz.*
 
 /** Post-commit event handler that mirrors the guest-access lifecycle onto the UniFi controller.
   *
@@ -45,102 +46,112 @@ object UnifiAccessHandler:
       sessionService: SessionService,
       unifiClient: UnifiClient,
       jobQueue: JobQueue): EventHandler[Task, Event] =
-    new EventHandler[Task, Event]:
-      def handle(events: List[Event]): Task[Unit] =
-        val finishedOpt = events.collectFirst {
-          case Event.Access(AccessEvent.AccessGranted(_, _, occurredAt)) =>
-            occurredAt
-        }
-        val expiredOpt = events.collectFirst {
-          case Event.Access(AccessEvent.AccessExpired(_, _, occurredAt)) =>
-            occurredAt
-        }
-        (finishedOpt, expiredOpt) match
-          case (Some(occurredAt), _) =>
-            withConfig("authorize")(authorize(_, occurredAt))
-          case (_, Some(_)) =>
-            withConfig("revoke")(revoke)
-          case _ =>
-            ZIO.unit
+    val access = Access(unifiFor, unifiEnabled, ctx, sessionService, unifiClient, jobQueue)
+    // A grant wins over an expiry in the same events: the guest is let in.
+    EventHandler.collecting[Task, Event, AccessEvent](accessChanges): changes =>
+      changes.collectFirst { case AccessEvent.AccessGranted(_, _, occurredAt) =>
+        occurredAt
+      } match
+        case Some(occurredAt) =>
+          access.withConfig("authorize")(access.authorize(_, occurredAt))
+        case None =>
+          access.withConfig("revoke")(access.revoke)
+  end apply
 
-      /** Shared guard: with UniFi disabled for the AP the session came through, or with no
-        * configuration for it (dev, tests, an AP removed since the guest arrived), it logs and
-        * moves on.
-        */
-      private def withConfig(action: String)(body: UnifiAccess => Task[Unit]): Task[Unit] = ctx
-        .getOrFail
-        .flatMap: session =>
-          val ap = session.apMac.fold("none")(_.show)
-          unifiEnabled(session.apMac)
-            .catchAll: error =>
+  private val accessChanges: PartialFunction[Event, AccessEvent] = {
+    case Event.Access(granted: AccessEvent.AccessGranted) =>
+      granted
+    case Event.Access(expired: AccessEvent.AccessExpired) =>
+      expired
+  }
+
+  final private class Access(
+      unifiFor: Option[Mac] => Task[Option[UnifiAccess]],
+      unifiEnabled: Option[Mac] => Task[Boolean],
+      ctx: SessionContext,
+      sessionService: SessionService,
+      unifiClient: UnifiClient,
+      jobQueue: JobQueue):
+
+    /** Shared guard: with UniFi disabled for the AP the session came through, or with no
+      * configuration for it (dev, tests, an AP removed since the guest arrived), it logs and moves
+      * on.
+      */
+    def withConfig(action: String)(body: UnifiAccess => Task[Unit]): Task[Unit] = ctx
+      .getOrFail
+      .flatMap: session =>
+        val ap = session.apMac.fold("none")(_.show)
+        unifiEnabled(session.apMac)
+          .catchAll: error =>
+            ZIO.logError(
+              s"UniFi $action: could not read whether it is enabled for AP $ap — skipping: ${error
+                  .getMessage}") *> ZIO.succeed(false)
+          .flatMap:
+            case false =>
+              ZIO.logInfo(s"UniFi $action: disabled for AP $ap — skipping")
+            case true =>
+              unifiFor(session.apMac)
+                .catchAll: error =>
+                  ZIO.logError(
+                    s"UniFi $action: could not read the configuration of AP $ap — skipping: ${error
+                        .getMessage}") *> ZIO.none
+                .flatMap:
+                  case None =>
+                    ZIO.logWarning(
+                      s"UniFi $action: AP $ap has no configuration for the current location — skipping (session=${session
+                          .sessionId
+                          .asString})")
+                  case Some(unifiCfg) =>
+                    body(unifiCfg)
+
+    def authorize(unifiCfg: UnifiAccess, occurredAt: java.time.Instant): Task[Unit] =
+      for
+        session <- ctx.getOrFail
+        expiresAt = occurredAt.plusSeconds(unifiCfg.defaultDurationMinutes * 60L)
+        result <-
+          ZIO
+            .fromOption(session.clientMac)
+            .orElseFail(new IllegalStateException("the session has no client MAC"))
+            .flatMap(unifiClient.authorizeGuest(unifiCfg, _))
+            .either
+        _ <-
+          result match
+            case Left(error) =>
               ZIO.logError(
-                s"UniFi $action: could not read whether it is enabled for AP $ap — skipping: ${error
-                    .getMessage}") *> ZIO.succeed(false)
-            .flatMap:
-              case false =>
-                ZIO.logInfo(s"UniFi $action: disabled for AP $ap — skipping")
-              case true =>
-                unifiFor(session.apMac)
-                  .catchAll: error =>
+                s"UniFi authorize failed for session ${session.sessionId.asString}: ${error
+                    .getMessage}")
+            case Right(_) =>
+              // The only place an authorization is born, and so the scheduler's only producer.
+              // What gets enqueued is data, not an effect, so startup rehydration can rebuild
+              // the same job by reading `sessions`.
+              sessionService.setAuthorized(session.sessionId, expiresAt) *>
+                jobQueue.schedule(
+                  ScheduledAt(expiresAt, ScheduledJob.ExpireAccess(session.sessionId))) *>
+                ZIO.logInfo(
+                  s"UniFi authorized session ${session.sessionId.asString} until $expiresAt")
+      yield ()
+
+    def revoke(unifiCfg: UnifiAccess): Task[Unit] =
+      for
+        session <- ctx.getOrFail
+        _       <-
+          session.clientMac match
+            case None =>
+              ZIO.logWarning(
+                s"UniFi revoke: no clientMac — skipping (session=${session.sessionId.asString})")
+            case Some(mac) =>
+              unifiClient
+                .revokeGuestAccess(unifiCfg, mac)
+                .either
+                .flatMap:
+                  case Left(error) =>
                     ZIO.logError(
-                      s"UniFi $action: could not read the configuration of AP $ap — skipping: ${error
-                          .getMessage}") *> ZIO.none
-                  .flatMap:
-                    case None =>
-                      ZIO.logWarning(
-                        s"UniFi $action: AP $ap has no configuration for the current location — skipping (session=${session
-                            .sessionId
-                            .asString})")
-                    case Some(unifiCfg) =>
-                      body(unifiCfg)
-
-      private def authorize(unifiCfg: UnifiAccess, occurredAt: java.time.Instant): Task[Unit] =
-        for
-          session <- ctx.getOrFail
-          expiresAt = occurredAt.plusSeconds(unifiCfg.defaultDurationMinutes * 60L)
-          result <-
-            ZIO
-              .fromOption(session.clientMac)
-              .orElseFail(new IllegalStateException("the session has no client MAC"))
-              .flatMap(unifiClient.authorizeGuest(unifiCfg, _))
-              .either
-          _ <-
-            result match
-              case Left(error) =>
-                ZIO.logError(
-                  s"UniFi authorize failed for session ${session.sessionId.asString}: ${error
-                      .getMessage}")
-              case Right(_) =>
-                // The only place an authorization is born, and so the scheduler's only producer.
-                // What gets enqueued is data, not an effect, so startup rehydration can rebuild
-                // the same job by reading `sessions`.
-                sessionService.setAuthorized(session.sessionId, expiresAt) *>
-                  jobQueue.schedule(
-                    ScheduledAt(expiresAt, ScheduledJob.ExpireAccess(session.sessionId))) *>
-                  ZIO.logInfo(
-                    s"UniFi authorized session ${session.sessionId.asString} until $expiresAt")
-        yield ()
-
-      private def revoke(unifiCfg: UnifiAccess): Task[Unit] =
-        for
-          session <- ctx.getOrFail
-          _       <-
-            session.clientMac match
-              case None =>
-                ZIO.logWarning(
-                  s"UniFi revoke: no clientMac — skipping (session=${session.sessionId.asString})")
-              case Some(mac) =>
-                unifiClient
-                  .revokeGuestAccess(unifiCfg, mac)
-                  .either
-                  .flatMap:
-                    case Left(error) =>
-                      ZIO.logError(
-                        s"UniFi revoke failed for session ${session.sessionId.asString}: ${error
-                            .getMessage}")
-                    case Right(_) =>
-                      ZIO.logInfo(
-                        s"UniFi guest access revoked for session ${session.sessionId.asString}")
-        yield ()
-      end revoke
+                      s"UniFi revoke failed for session ${session.sessionId.asString}: ${error
+                          .getMessage}")
+                  case Right(_) =>
+                    ZIO.logInfo(
+                      s"UniFi guest access revoked for session ${session.sessionId.asString}")
+      yield ()
+    end revoke
+  end Access
 end UnifiAccessHandler

@@ -27,86 +27,78 @@ import zio.*
   * `surveySchemas` reads back.
   */
 object SurveyAuthoringPersistenceHandler:
-  def apply(): DbEventHandler[Event] =
-    new DbEventHandler[Event]:
-      def handle(events: List[Event], quill: QuillSqlite): Task[Unit] =
+  def apply(): DbEventHandler[Event] = DbEventHandler.cases[Event]:
+    case Event.SurveyAuthoring(
+          AuthoringEvent.SurveyCreated(id, kind, video, location, advertiser, name, occurredAt)) =>
+      (quill: QuillSqlite) =>
         import quill.*
-        def active(question: QuestionId, flag: Int) =
-          run(query[QuestionRow].filter(_.id == lift(question)).update(_.isActive -> lift(flag)))
-            .unit
-        ZIO.foreachDiscard(events):
-          case Event.SurveyAuthoring(
-                AuthoringEvent.SurveyCreated(
-                  id,
-                  kind,
-                  video,
-                  location,
-                  advertiser,
-                  name,
-                  occurredAt)) =>
-            val row = SurveyRow(
-              id,
-              SurveyAuthoringRepositoryQuill.categoryOf(kind),
-              advertiser,
-              video,
-              location,
-              1,
-              occurredAt.toString,
-              name)
-            run(query[SurveyRow].insertValue(lift(row))).unit
-          case Event.SurveyAuthoring(
-                AuthoringEvent.QuestionAdded(survey, question, displayOrder, occurredAt)) =>
-            added(quill, survey, question, displayOrder, occurredAt.toString)
-          case Event.SurveyAuthoring(
-                AuthoringEvent.QuestionUpdated(
-                  question,
-                  text,
-                  description,
-                  placeholder,
-                  required,
-                  points,
-                  occurredAt)) =>
-            val at = occurredAt.toString
-            val id = question.asString
-            for
-              _ <- ZIO.foreachDiscard(text)(BackendTexts.replace(quill, id, _, at))
-              _ <-
-                ZIO.foreachDiscard(description)(BackendTexts.replace(quill, s"${id}_desc", _, at))
-              _ <-
-                ZIO.foreachDiscard(placeholder)(
-                  BackendTexts.replace(quill, s"${id}_placeholder", _, at))
-              _ <-
-                ZIO.foreachDiscard(required): yes =>
-                  val flag =
-                    if yes then
-                      1
-                    else
-                      0
-                  run(
-                    query[QuestionRow]
-                      .filter(_.id == lift(question))
-                      .update(_.isRequired -> lift(flag)))
-              _ <-
-                ZIO.foreachDiscard(points): awarded =>
-                  run(
-                    query[QuestionRow]
-                      .filter(_.id == lift(question))
-                      .update(_.pointsAwarded -> lift(awarded)))
-            yield ()
-            end for
-          case Event.SurveyAuthoring(AuthoringEvent.QuestionRetired(question, _)) =>
-            active(question, 0)
-          case Event.SurveyAuthoring(AuthoringEvent.QuestionReinstated(question, _)) =>
-            active(question, 1)
-          case Event.SurveyAuthoring(AuthoringEvent.QuestionsReordered(_, order, _)) =>
-            ZIO.foreachDiscard(order.zipWithIndex): (question, index) =>
+        val row = SurveyRow(
+          id,
+          SurveyAuthoringRepositoryQuill.categoryOf(kind),
+          advertiser,
+          video,
+          location,
+          1,
+          occurredAt.toString,
+          name)
+        run(query[SurveyRow].insertValue(lift(row))).unit
+    case Event.SurveyAuthoring(
+          AuthoringEvent.QuestionAdded(survey, question, displayOrder, occurredAt)) =>
+      added(_, survey, question, displayOrder, occurredAt.toString)
+    case Event.SurveyAuthoring(
+          AuthoringEvent.QuestionUpdated(
+            question,
+            text,
+            description,
+            placeholder,
+            required,
+            points,
+            occurredAt)) =>
+      (quill: QuillSqlite) =>
+        import quill.*
+        val at = occurredAt.toString
+        val id = question.asString
+        for
+          _ <- ZIO.foreachDiscard(text)(BackendTexts.replace(quill, id, _, at))
+          _ <- ZIO.foreachDiscard(description)(BackendTexts.replace(quill, s"${id}_desc", _, at))
+          _ <-
+            ZIO.foreachDiscard(placeholder)(
+              BackendTexts.replace(quill, s"${id}_placeholder", _, at))
+          _ <-
+            ZIO.foreachDiscard(required): yes =>
+              val flag =
+                if yes then
+                  1
+                else
+                  0
               run(
                 query[QuestionRow]
                   .filter(_.id == lift(question))
-                  .update(_.displayOrder -> lift(index + 1)))
-          case _ =>
-            ZIO.unit
-      end handle
+                  .update(_.isRequired -> lift(flag)))
+          _ <-
+            ZIO.foreachDiscard(points): awarded =>
+              run(
+                query[QuestionRow]
+                  .filter(_.id == lift(question))
+                  .update(_.pointsAwarded -> lift(awarded)))
+        yield ()
+        end for
+    case Event.SurveyAuthoring(AuthoringEvent.QuestionRetired(question, _)) =>
+      active(question, 0)
+    case Event.SurveyAuthoring(AuthoringEvent.QuestionReinstated(question, _)) =>
+      active(question, 1)
+    case Event.SurveyAuthoring(AuthoringEvent.QuestionsReordered(_, order, _)) =>
+      (quill: QuillSqlite) =>
+        import quill.*
+        ZIO.foreachDiscard(order.zipWithIndex): (question, index) =>
+          run(
+            query[QuestionRow]
+              .filter(_.id == lift(question))
+              .update(_.displayOrder -> lift(index + 1)))
+
+  private def active(question: QuestionId, flag: Int)(quill: QuillSqlite) =
+    import quill.*
+    run(query[QuestionRow].filter(_.id == lift(question)).update(_.isActive -> lift(flag))).unit
 
   /** A question's row, its texts, its options with theirs, and its rules. */
   def added(

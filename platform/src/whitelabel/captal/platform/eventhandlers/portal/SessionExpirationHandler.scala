@@ -2,9 +2,9 @@ package whitelabel.captal.platform.eventhandlers
 package portal
 
 import io.getquill.*
-import whitelabel.captal.core.access.Event as AccessEvent
 import whitelabel.captal.core.application.{Event, Phase}
-import whitelabel.captal.platform.schema.QuillSqlite
+import whitelabel.captal.core.access.Event as AccessEvent
+import whitelabel.captal.core.user
 import whitelabel.captal.platform.schema.core.given
 import whitelabel.captal.platform.schema.given
 import whitelabel.captal.platform.session.SessionService
@@ -26,15 +26,13 @@ object SessionExpirationHandler:
     * when it finds a session's access ran out.
     */
   def apply(): DbEventHandler[Event] =
-    new DbEventHandler[Event]:
-      def handle(events: List[Event], quill: QuillSqlite): Task[Unit] =
-        import quill.*
-        ZIO.foreachDiscard(
-          events
-            .collect { case Event.Access(AccessEvent.AccessExpired(sessionId, _, _)) =>
-              sessionId
-            }
-            .distinct): sessionId =>
-          run(SessionService.resetForExpirationQuery(lift(sessionId), lift(Phase.Welcome))).orDie
-      end handle
+    DbEventHandler.collecting(expiredSessions): (expired, quill) =>
+      import quill.*
+      ZIO.foreachDiscard(expired.distinct): sessionId =>
+        run(SessionService.resetForExpirationQuery(lift(sessionId), lift(Phase.Welcome))).orDie
+
+  private val expiredSessions: PartialFunction[Event, user.SessionId] = {
+    case Event.Access(AccessEvent.AccessExpired(sessionId, _, _)) =>
+      sessionId
+  }
 end SessionExpirationHandler

@@ -3,6 +3,7 @@ package whitelabel.captal.platform.operations
 import whitelabel.captal.core.application.{Event, EventHandler}
 import whitelabel.captal.core.operation.{Event as OperationEvent, RunId}
 import zio.*
+import zio.interop.catz.*
 
 /** The runs waiting for the runner, data only. Its producer side, apart from the runner and
   * dependency-free as `JobQueue` is: the handler that queues a run is in the chain the runner's own
@@ -22,9 +23,11 @@ object OperationQueue:
   */
 object OperationQueueHandler:
   def apply(queue: OperationQueue): EventHandler[Task, Event] =
-    events =>
-      ZIO.foreachDiscard(
-        events.collect { case Event.Operation(started: OperationEvent.OperationStarted) =>
-          started.run
-        })(queue.enqueue)
+    EventHandler.collecting[Task, Event, RunId](startedRuns): runs =>
+      ZIO.foreachDiscard(runs)(queue.enqueue)
+
+  private val startedRuns: PartialFunction[Event, RunId] = {
+    case Event.Operation(started: OperationEvent.OperationStarted) =>
+      started.run
+  }
 end OperationQueueHandler

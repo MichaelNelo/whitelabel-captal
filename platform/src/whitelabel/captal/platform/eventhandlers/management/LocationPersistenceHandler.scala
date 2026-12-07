@@ -35,151 +35,158 @@ import zio.*
   * a statement rqlite refuses fails the commit.
   */
 object LocationPersistenceHandler:
-  def apply(): DbEventHandler[Event] =
-    new DbEventHandler[Event]:
-      def handle(events: List[Event], quill: QuillSqlite): Task[Unit] =
+  def apply(): DbEventHandler[Event] = DbEventHandler.cases[Event]:
+    case Event.Location(LocationEvent.LocationCreated(id, slug, name, occurredAt)) =>
+      (quill: QuillSqlite) =>
         import quill.*
-        ZIO.foreachDiscard(events):
-          case Event.Location(LocationEvent.LocationCreated(id, slug, name, occurredAt)) =>
-            val at = occurredAt.toString
-            run(
-              query[LocationRow].insertValue(
+        val at = occurredAt.toString
+        run(
+          query[LocationRow].insertValue(
+            lift(
+              LocationRow(
+                id = id.asString,
+                slug = slug.asString,
+                name = name,
+                isActive = 1,
+                createdAt = at,
+                updatedAt = at)))).unit
+    case Event.Location(LocationEvent.FingerprintRequirementChanged(id, required, occurredAt)) =>
+      (quill: QuillSqlite) =>
+        import quill.*
+        run(
+          query[LocationRow]
+            .filter(_.id == lift(id.asString))
+            .update(
+              _.fingerprintIsRequired -> lift(flag(required)),
+              _.updatedAt             -> lift(occurredAt.toString))).unit
+    case Event.Location(LocationEvent.AccessPointRegistered(location, point, occurredAt)) =>
+      (quill: QuillSqlite) =>
+        import quill.*
+        val at = occurredAt.toString
+        ensureAccessPoint(quill, point.mac, point.controller.id, at) *>
+          run(
+            query[LocationAccessPointRow].insertValue(
+              lift(
+                LocationAccessPointRow(
+                  locationId = location.asString,
+                  accessPointId = AccessPoints.idOf(point.mac),
+                  createdAt = at,
+                  updatedAt = at,
+                  durationMinutes = point.settings.durationMinutes,
+                  redirectUrl = point.settings.redirectUrl,
+                  unifiIsEnabled = flag(point.settings.unifiEnabled)
+                )))) *>
+          // A deployed location takes an access point it is configured with at once.
+          deployedBy(quill, location).flatMap(
+            ZIO.foreachDiscard(_)(by =>
+              take(quill, point.mac, location, ActiveAccessPoints.Deployed, by, at)))
+    case Event.Location(LocationEvent.AccessPointUpdated(location, mac, point, occurredAt)) =>
+      (quill: QuillSqlite) =>
+        import quill.*
+        val at = occurredAt.toString
+        val settings =
+          run(
+            query[LocationAccessPointRow]
+              .filter(row =>
+                row.locationId == lift(location.asString) &&
+                  row.accessPointId == lift(AccessPoints.idOf(point.mac)))
+              .update(
+                _.durationMinutes -> lift(point.settings.durationMinutes),
+                _.redirectUrl     -> lift(point.settings.redirectUrl),
+                _.unifiIsEnabled  -> lift(flag(point.settings.unifiEnabled)),
+                _.updatedAt       -> lift(at)
+              )).unit
+        if point.mac == mac then
+          answersTo(quill, point.mac, point.controller.id, at) *> settings
+        else
+          // Configured with the access point of the new MAC in place of the old one: taken in its
+          // place when the old one was.
+          for
+            held <- takenFor(quill, mac, location)
+            _    <- ensureAccessPoint(quill, point.mac, point.controller.id, at)
+            _    <- answersTo(quill, point.mac, point.controller.id, at)
+            _    <- letGo(quill, mac, location)
+            _    <- run(
+              query[LocationAccessPointRow]
+                .filter(row =>
+                  row.locationId == lift(location.asString) &&
+                    row.accessPointId == lift(AccessPoints.idOf(mac)))
+                .delete)
+            _ <- run(
+              query[LocationAccessPointRow].insertValue(
                 lift(
-                  LocationRow(
-                    id = id.asString,
-                    slug = slug.asString,
-                    name = name,
-                    isActive = 1,
+                  LocationAccessPointRow(
+                    locationId = location.asString,
+                    accessPointId = AccessPoints.idOf(point.mac),
                     createdAt = at,
-                    updatedAt = at)))).unit
-          case Event.Location(
-                LocationEvent.FingerprintRequirementChanged(id, required, occurredAt)) =>
-            run(
-              query[LocationRow]
-                .filter(_.id == lift(id.asString))
-                .update(
-                  _.fingerprintIsRequired -> lift(flag(required)),
-                  _.updatedAt             -> lift(occurredAt.toString))).unit
-          case Event.Location(LocationEvent.AccessPointRegistered(location, point, occurredAt)) =>
-            val at = occurredAt.toString
-            ensureAccessPoint(quill, point.mac, point.controller.id, at) *>
-              run(
-                query[LocationAccessPointRow].insertValue(
-                  lift(
-                    LocationAccessPointRow(
-                      locationId = location.asString,
-                      accessPointId = AccessPoints.idOf(point.mac),
-                      createdAt = at,
-                      updatedAt = at,
-                      durationMinutes = point.settings.durationMinutes,
-                      redirectUrl = point.settings.redirectUrl,
-                      unifiIsEnabled = flag(point.settings.unifiEnabled)
-                    )))) *>
-              // A deployed location takes an access point it is configured with at once.
-              deployedBy(quill, location).flatMap(
-                ZIO.foreachDiscard(_)(by =>
-                  take(quill, point.mac, location, ActiveAccessPoints.Deployed, by, at)))
-          case Event.Location(LocationEvent.AccessPointUpdated(location, mac, point, occurredAt)) =>
-            val at = occurredAt.toString
-            val settings =
-              run(
-                query[LocationAccessPointRow]
-                  .filter(row =>
-                    row.locationId == lift(location.asString) &&
-                      row.accessPointId == lift(AccessPoints.idOf(point.mac)))
-                  .update(
-                    _.durationMinutes -> lift(point.settings.durationMinutes),
-                    _.redirectUrl     -> lift(point.settings.redirectUrl),
-                    _.unifiIsEnabled  -> lift(flag(point.settings.unifiEnabled)),
-                    _.updatedAt       -> lift(at)
-                  )).unit
-            if point.mac == mac then
-              answersTo(quill, point.mac, point.controller.id, at) *> settings
-            else
-              // Configured with the access point of the new MAC in place of the old one: taken in
-              // its place when the old one was.
-              for
-                held <- takenFor(quill, mac, location)
-                _    <- ensureAccessPoint(quill, point.mac, point.controller.id, at)
-                _    <- answersTo(quill, point.mac, point.controller.id, at)
-                _    <- letGo(quill, mac, location)
-                _    <- run(
-                  query[LocationAccessPointRow]
-                    .filter(row =>
-                      row.locationId == lift(location.asString) &&
-                        row.accessPointId == lift(AccessPoints.idOf(mac)))
-                    .delete)
-                _ <- run(
-                  query[LocationAccessPointRow].insertValue(
-                    lift(
-                      LocationAccessPointRow(
-                        locationId = location.asString,
-                        accessPointId = AccessPoints.idOf(point.mac),
-                        createdAt = at,
-                        updatedAt = at,
-                        durationMinutes = point.settings.durationMinutes,
-                        redirectUrl = point.settings.redirectUrl,
-                        unifiIsEnabled = flag(point.settings.unifiEnabled)
-                      ))))
-                _ <-
-                  ZIO.foreachDiscard(held)(row =>
-                    take(quill, point.mac, location, row.state, RunId(row.runId), at))
-              yield ()
-            end if
-          case Event.Location(LocationEvent.AccessPointRemoved(location, mac, _)) =>
-            letGo(quill, mac, location) *>
-              run(
-                query[LocationAccessPointRow]
-                  .filter(row =>
-                    row.locationId == lift(location.asString) &&
-                      row.accessPointId == lift(AccessPoints.idOf(mac)))
-                  .delete).unit
-          case Event.Location(LocationEvent.ControllerRegistered(controller, occurredAt)) =>
-            val at = occurredAt.toString
-            run(
-              query[UnifiControllerRow].insertValue(
-                lift(
-                  UnifiControllerRow(
-                    id = controller.id.asString,
-                    host = controller.host,
-                    port = controller.port,
-                    siteId = controller.siteId,
-                    apiToken = controller.token.reveal,
-                    createdAt = at,
-                    updatedAt = at
-                  )))).unit
-          case Event.Location(LocationEvent.ControllerChanged(controller, occurredAt)) =>
-            run(
-              query[UnifiControllerRow]
-                .filter(_.id == lift(controller.id.asString))
-                .update(
-                  _.host      -> lift(controller.host),
-                  _.port      -> lift(controller.port),
-                  _.siteId    -> lift(controller.siteId),
-                  _.apiToken  -> lift(controller.token.reveal),
-                  _.updatedAt -> lift(occurredAt.toString)
-                )).unit
-          case Event.Location(LocationEvent.ControllerRemoved(id, _)) =>
-            // The command found no location configured with an access point that answers to it:
-            // those that do go with it.
-            run(
-              query[AccessPointRow]
-                .filter(point =>
-                  point.controllerId == lift(id.asString) &&
-                    query[LocationAccessPointRow].filter(_.accessPointId == point.id).isEmpty)
-                .delete) *>
-              run(query[UnifiControllerRow].filter(_.id == lift(id.asString)).delete).unit
-          case Event.Location(LocationEvent.LocationDeployed(id, by, at)) =>
-            record(quill, id, LocationStates.Deployed, by, at) *> hold(quill, id, at)
-          case Event.Location(LocationEvent.LocationPaused(id, by, at)) =>
-            record(quill, id, LocationStates.Paused, by, at) *> letGoAll(quill, id)
-          case Event.Location(LocationEvent.LocationResumed(id, by, at)) =>
-            record(quill, id, LocationStates.Deployed, by, at) *> hold(quill, id, at)
-          case Event.Location(LocationEvent.LocationDestroyed(id, by, at)) =>
-            record(quill, id, LocationStates.Destroyed, by, at) *> letGoAll(quill, id)
-          case _ =>
-            ZIO.unit
-      end handle
+                    updatedAt = at,
+                    durationMinutes = point.settings.durationMinutes,
+                    redirectUrl = point.settings.redirectUrl,
+                    unifiIsEnabled = flag(point.settings.unifiEnabled)
+                  ))))
+            _ <-
+              ZIO.foreachDiscard(held)(row =>
+                take(quill, point.mac, location, row.state, RunId(row.runId), at))
+          yield ()
+        end if
+    case Event.Location(LocationEvent.AccessPointRemoved(location, mac, _)) =>
+      (quill: QuillSqlite) =>
+        import quill.*
+        letGo(quill, mac, location) *>
+          run(
+            query[LocationAccessPointRow]
+              .filter(row =>
+                row.locationId == lift(location.asString) &&
+                  row.accessPointId == lift(AccessPoints.idOf(mac)))
+              .delete).unit
+    case Event.Location(LocationEvent.ControllerRegistered(controller, occurredAt)) =>
+      (quill: QuillSqlite) =>
+        import quill.*
+        val at = occurredAt.toString
+        run(
+          query[UnifiControllerRow].insertValue(
+            lift(
+              UnifiControllerRow(
+                id = controller.id.asString,
+                host = controller.host,
+                port = controller.port,
+                siteId = controller.siteId,
+                apiToken = controller.token.reveal,
+                createdAt = at,
+                updatedAt = at
+              )))).unit
+    case Event.Location(LocationEvent.ControllerChanged(controller, occurredAt)) =>
+      (quill: QuillSqlite) =>
+        import quill.*
+        run(
+          query[UnifiControllerRow]
+            .filter(_.id == lift(controller.id.asString))
+            .update(
+              _.host      -> lift(controller.host),
+              _.port      -> lift(controller.port),
+              _.siteId    -> lift(controller.siteId),
+              _.apiToken  -> lift(controller.token.reveal),
+              _.updatedAt -> lift(occurredAt.toString)
+            )).unit
+    case Event.Location(LocationEvent.ControllerRemoved(id, _)) =>
+      // The command found no location configured with an access point that answers to it: those
+      // that do go with it.
+      (quill: QuillSqlite) =>
+        import quill.*
+        run(
+          query[AccessPointRow]
+            .filter(point =>
+              point.controllerId == lift(id.asString) &&
+                query[LocationAccessPointRow].filter(_.accessPointId == point.id).isEmpty)
+            .delete) *> run(query[UnifiControllerRow].filter(_.id == lift(id.asString)).delete).unit
+    case Event.Location(LocationEvent.LocationDeployed(id, by, at)) =>
+      quill => record(quill, id, LocationStates.Deployed, by, at) *> hold(quill, id, at)
+    case Event.Location(LocationEvent.LocationPaused(id, by, at)) =>
+      quill => record(quill, id, LocationStates.Paused, by, at) *> letGoAll(quill, id)
+    case Event.Location(LocationEvent.LocationResumed(id, by, at)) =>
+      quill => record(quill, id, LocationStates.Deployed, by, at) *> hold(quill, id, at)
+    case Event.Location(LocationEvent.LocationDestroyed(id, by, at)) =>
+      quill => record(quill, id, LocationStates.Destroyed, by, at) *> letGoAll(quill, id)
 
   /** The access point `mac`, made the system's when it is not, answering to `controller`. Ignored
     * when it is there: the command read which controller it answers to, and a read inside the

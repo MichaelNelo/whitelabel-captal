@@ -9,6 +9,7 @@ import whitelabel.captal.platform.aws.AssetStore
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.schema.given
 import zio.*
+import zio.interop.catz.*
 
 /** After the commit, the objects of the files it marked deleted — only those the commit did mark,
   * read back: the mark is the one statement that checks nobody plays the file, and an object goes
@@ -18,20 +19,18 @@ import zio.*
 object ReplacedFileDeletionHandler:
   def apply(quill: QuillSqlite, store: AssetStore): EventHandler[Task, Event] =
     import quill.*
-    new EventHandler[Task, Event]:
-      def handle(events: List[Event]): Task[Unit] =
-        ZIO.foreachDiscard(events):
-          case Event.VideoAuthoring(VideoEvent.FileDeleted(_, file, key, _)) =>
-            run(query[VideoFileRow].filter(_.id == lift(file.asString)).map(_.deletedAt)).flatMap:
-              marked =>
-                ZIO.when(marked.exists(_.isDefined))(
-                  store
-                    .deleteIfPresent(key)
-                    .tapError(why =>
-                      ZIO.logWarning(
-                        s"Video file ${file
-                            .asString} is marked deleted but its object is still there: $why"))
-                    .ignore)
-          case _ =>
-            ZIO.unit
+    EventHandler.cases[Task, Event]:
+      case Event.VideoAuthoring(VideoEvent.FileDeleted(_, file, key, _)) =>
+        run(query[VideoFileRow].filter(_.id == lift(file.asString)).map(_.deletedAt)).flatMap:
+          marked =>
+            ZIO
+              .when(marked.exists(_.isDefined))(
+                store
+                  .deleteIfPresent(key)
+                  .tapError(why =>
+                    ZIO.logWarning(
+                      s"Video file ${file
+                          .asString} is marked deleted but its object is still there: $why"))
+                  .ignore)
+              .unit
 end ReplacedFileDeletionHandler

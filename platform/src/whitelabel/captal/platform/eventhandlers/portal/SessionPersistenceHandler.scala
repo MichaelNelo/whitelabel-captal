@@ -15,30 +15,27 @@ import zio.*
   * it resumed. The session is the one the event names: there is none in the context yet.
   */
 object SessionPersistenceHandler:
-  def apply(): DbEventHandler[Event] =
-    new DbEventHandler[Event]:
-      def handle(events: List[Event], quill: QuillSqlite): Task[Unit] =
+  def apply(): DbEventHandler[Event] = DbEventHandler.cases[Event]:
+    case Event.Session(started: SessionEvent.SessionStarted) =>
+      (quill: QuillSqlite) =>
         import quill.*
-        ZIO.foreachDiscard(events):
-          case Event.Session(started: SessionEvent.SessionStarted) =>
-            run(
-              query[SessionRow].insert(
-                _.id          -> lift(started.sessionId),
-                _.userId      -> lift(started.userId),
-                _.deviceId    -> lift(started.deviceId),
-                _.locale      -> lift(started.locale),
-                _.phase       -> lift(started.phase),
-                _.locationId  -> lift(started.locationId),
-                _.createdAt   -> lift(started.occurredAt.toString),
-                _.clientMac   -> lift(Option(started.clientMac)),
-                _.apMac       -> lift(started.apMac),
-                _.redirectUrl -> lift(started.redirectUrl),
-                _.ssid        -> lift(started.ssid),
-                _.fingerprint -> lift(started.fingerprint)
-              )).unit
-          case Event.Session(SessionEvent.WelcomeResolved(sessionId, phase, _)) =>
-            run(SessionService.updatePhaseQuery(lift(sessionId), lift(phase))).unit
-          case _ =>
-            ZIO.unit
-      end handle
+        run(
+          query[SessionRow].insert(
+            _.id          -> lift(started.sessionId),
+            _.userId      -> lift(started.userId),
+            _.deviceId    -> lift(started.deviceId),
+            _.locale      -> lift(started.locale),
+            _.phase       -> lift(started.phase),
+            _.locationId  -> lift(started.locationId),
+            _.createdAt   -> lift(started.occurredAt.toString),
+            _.clientMac   -> lift(Option(started.clientMac)),
+            _.apMac       -> lift(started.apMac),
+            _.redirectUrl -> lift(started.redirectUrl),
+            _.ssid        -> lift(started.ssid),
+            _.fingerprint -> lift(started.fingerprint)
+          )).unit
+    case Event.Session(SessionEvent.WelcomeResolved(sessionId, phase, _)) =>
+      (quill: QuillSqlite) =>
+        import quill.*
+        run(SessionService.updatePhaseQuery(lift(sessionId), lift(phase))).unit
 end SessionPersistenceHandler

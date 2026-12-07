@@ -25,24 +25,27 @@ object OperationLock:
     * [[TransitionTaken]]. Events that start no run go through as they are.
     */
   def taking(locks: DistributedLock)(inner: EventHandler[Task, Event]): EventHandler[Task, Event] =
-    events =>
-      events.collectFirst { case Event.Operation(started: OperationEvent.OperationStarted) =>
-        started
-      } match
-        case None =>
-          inner.handle(events)
-        case Some(started) =>
-          val lock = resource(started.location)
-          val token = started.run.asString
-          ZIO.acquireReleaseExitWith(locks.acquire(lock, token, Ttl))((acquired, exit) =>
-            ZIO.when(acquired.isInstanceOf[Acquired.Held] && exit.isFailure)(
-              locks.release(lock, token))):
-            case Acquired.Held(_) =>
-              inner.handle(events)
-            case Acquired.HeldBy(holder) =>
-              ZIO.fail(TransitionTaken(started.run, RunId(holder)))
-            case Acquired.Unanswered =>
-              ZIO.fail(LockUnavailable(lock))
+    new EventHandler[Task, Event]:
+      def handle(events: List[Event]): Task[Unit] =
+        events.collectFirst { case Event.Operation(started: OperationEvent.OperationStarted) =>
+          started
+        } match
+          case None =>
+            inner.handle(events)
+          case Some(started) =>
+            val lock = resource(started.location)
+            val token = started.run.asString
+            ZIO.acquireReleaseExitWith(locks.acquire(lock, token, Ttl))((acquired, exit) =>
+              ZIO.when(acquired.isInstanceOf[Acquired.Held] && exit.isFailure)(
+                locks.release(lock, token))):
+              case Acquired.Held(_) =>
+                inner.handle(events)
+              case Acquired.HeldBy(holder) =>
+                ZIO.fail(TransitionTaken(started.run, RunId(holder)))
+              case Acquired.Unanswered =>
+                ZIO.fail(LockUnavailable(lock))
+
+      override def handles(event: Event): Boolean = inner.handles(event)
 end OperationLock
 
 /** Another run took the location between the command's reading it free and the start taking it:

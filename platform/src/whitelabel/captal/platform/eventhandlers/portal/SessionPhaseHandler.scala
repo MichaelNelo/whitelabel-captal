@@ -25,98 +25,57 @@ import zio.*
 // See: https://ubntwiki.com/products/software/unifi-controller/api
 
 object SessionPhaseHandler:
+
+  /** What moves a session's phase, in the order that decides between several in one command's
+    * events: the first one present is where the session goes.
+    */
+  private enum Move:
+    /** Out of an error, to where `finish` grants access from without a user. */
+    case Recovered
+
+    /** An identification question answered or completed, or the email question met by a user it
+      * recognized — who answered it before and records no new answer, but moves on all the same.
+      */
+    case Identified
+    case VideoSurveyAssigned
+    case VideoVisualized
+
+  private val moving: PartialFunction[Event, Move] = {
+    case Event.Recovery(_: RecoveryEvent.RecoveryRedeemed) =>
+      Move.Recovered
+    case Event.User(_: UserEvent.IdentificationCompleted | _: UserEvent.UserRecognized) =>
+      Move.Identified
+    case Event.Survey(
+          SurveyEvent.QuestionAnswered(
+            _,
+            _: QuestionEvent.EmailQuestionAnswered | _: QuestionEvent.ProfilingQuestionAnswered |
+            _: QuestionEvent.LocationQuestionAnswered)) =>
+      Move.Identified
+    case Event.User(_: UserEvent.VideoSurveyAssigned) =>
+      Move.VideoSurveyAssigned
+    case Event.Video(_: VideoEvent.VideoVisualized) =>
+      Move.VideoVisualized
+  }
+
   def apply(
       ctx: SessionContext,
       nextPhaseAfterIdentificationQuestion: Phase,
       nextPhaseAfterVideo: Phase = Phase.Ready): DbEventHandler[Event] =
-    new DbEventHandler[Event]:
-      def handle(events: List[Event], quill: QuillSqlite): Task[Unit] =
-        import quill.*
-        val hasIdentificationAnswer = events.exists(isIdentificationAnswer)
-        val hasIdentificationCompleted = events.exists(isIdentificationCompleted)
-        val hasVideoVisualized = events.exists(isVideoVisualized)
-        val hasVideoSurveyAssigned = events.exists(isVideoSurveyAssigned)
-        val hasRecoveryRedeemed = events.exists(isRecoveryRedeemed)
-
-        for
-          sessionData <- ctx.getOrFail
-          _           <-
-            // Out of an error, to where `finish` grants access from without a user.
-            if hasRecoveryRedeemed then
-              run(
-                SessionService.updatePhaseQuery(lift(sessionData.sessionId), lift(Phase.Recovered)))
-                .orDie
-            else if hasIdentificationCompleted then
-              run(
-                SessionService.updatePhaseQuery(
-                  lift(sessionData.sessionId),
-                  lift(nextPhaseAfterIdentificationQuestion))).orDie
-            else if hasIdentificationAnswer then
-              run(
-                SessionService.updatePhaseQuery(
-                  lift(sessionData.sessionId),
-                  lift(nextPhaseAfterIdentificationQuestion))).orDie
-            else if hasVideoSurveyAssigned then
-              run(
-                SessionService.updatePhaseQuery(
-                  lift(sessionData.sessionId),
-                  lift(Phase.AdvertiserVideoSurvey))).orDie
-            else if hasVideoVisualized then
-              run(
-                SessionService.updatePhaseQuery(
-                  lift(sessionData.sessionId),
-                  lift(nextPhaseAfterVideo))).orDie
-            else
-              ZIO.unit
-        yield ()
-        end for
-      end handle
-
-  /** An identification question answered, or the email question met by a user it recognized — who
-    * answered it before and records no new answer, but moves on all the same.
-    */
-  private def isIdentificationAnswer(event: Event): Boolean =
-    event match
-      case Event.Survey(SurveyEvent.QuestionAnswered(_, questionEvent)) =>
-        questionEvent match
-          case _: QuestionEvent.EmailQuestionAnswered =>
-            true
-          case _: QuestionEvent.ProfilingQuestionAnswered =>
-            true
-          case _: QuestionEvent.LocationQuestionAnswered =>
-            true
-          case _ =>
-            false
-      case Event.User(_: UserEvent.UserRecognized) =>
-        true
-      case _ =>
-        false
-
-  private def isRecoveryRedeemed(event: Event): Boolean =
-    event match
-      case Event.Recovery(_: RecoveryEvent.RecoveryRedeemed) =>
-        true
-      case _ =>
-        false
-
-  private def isIdentificationCompleted(event: Event): Boolean =
-    event match
-      case Event.User(_: UserEvent.IdentificationCompleted) =>
-        true
-      case _ =>
-        false
-
-  private def isVideoVisualized(event: Event): Boolean =
-    event match
-      case Event.Video(_: VideoEvent.VideoVisualized) =>
-        true
-      case _ =>
-        false
-
-  private def isVideoSurveyAssigned(event: Event): Boolean =
-    event match
-      case Event.User(_: UserEvent.VideoSurveyAssigned) =>
-        true
-      case _ =>
-        false
+    DbEventHandler.collecting(moving): (moves, quill) =>
+      import quill.*
+      val phase =
+        moves.minBy(_.ordinal) match
+          case Move.Recovered =>
+            Phase.Recovered
+          case Move.Identified =>
+            nextPhaseAfterIdentificationQuestion
+          case Move.VideoSurveyAssigned =>
+            Phase.AdvertiserVideoSurvey
+          case Move.VideoVisualized =>
+            nextPhaseAfterVideo
+      ctx
+        .getOrFail
+        .flatMap: sessionData =>
+          run(SessionService.updatePhaseQuery(lift(sessionData.sessionId), lift(phase))).orDie
+        .unit
 end SessionPhaseHandler

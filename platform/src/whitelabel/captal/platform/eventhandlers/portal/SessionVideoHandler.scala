@@ -16,60 +16,65 @@ import whitelabel.captal.platform.session.{SessionContext, SessionService}
 import zio.*
 
 object SessionVideoHandler:
+  /** A video assigned or watched, among a command's events. */
+  private val videos: PartialFunction[Event, Event] = {
+    case event @ (
+          Event.User(_: UserEvent.VideoAssigned) | Event.Video(_: VideoEvent.VideoVisualized)
+        ) =>
+      event
+  }
+
   def apply(ctx: SessionContext): DbEventHandler[Event] =
-    new DbEventHandler[Event]:
-      def handle(events: List[Event], quill: QuillSqlite): Task[Unit] =
-        import quill.*
+    DbEventHandler.collecting(videos): (events, quill) =>
+      import quill.*
 
-        for
-          sessionData <- ctx.getOrFail
-          // Handle VideoAssigned events
-          videoAssignments = events.flatMap(extractVideoAssignment)
-          _ <-
-            ZIO.foreachDiscard(videoAssignments): (videoId, advertiserIdOpt) =>
-              run(
-                SessionService.updateCurrentVideoQuery(lift(sessionData.sessionId), lift(videoId)))
-                .orDie *> (
-                advertiserIdOpt match
-                  case Some(advId) =>
-                    run(
-                      SessionService.updateCurrentAdvertiserQuery(
-                        lift(sessionData.sessionId),
-                        lift(advId))).orDie.unit
-                  case None =>
-                    ZIO.unit
+      for
+        sessionData <- ctx.getOrFail
+        // Handle VideoAssigned events
+        videoAssignments = events.flatMap(extractVideoAssignment)
+        _ <-
+          ZIO.foreachDiscard(videoAssignments): (videoId, advertiserIdOpt) =>
+            run(SessionService.updateCurrentVideoQuery(lift(sessionData.sessionId), lift(videoId)))
+              .orDie *> (
+              advertiserIdOpt match
+                case Some(advId) =>
+                  run(
+                    SessionService.updateCurrentAdvertiserQuery(
+                      lift(sessionData.sessionId),
+                      lift(advId))).orDie.unit
+                case None =>
+                  ZIO.unit
+            )
+
+        // Handle VideoVisualized events
+        videoVisualizations = events.flatMap(extractVideoVisualization)
+        _ <-
+          ZIO.foreachDiscard(videoVisualizations): viz =>
+            for
+              instant <- Clock.instant
+              now     = instant.toString
+              viewRow = VideoViewRow(
+                id = UUID.randomUUID.toString,
+                sessionId = viz.sessionId,
+                userId = viz.userId,
+                videoId = viz.videoId,
+                durationWatchedSeconds = viz.durationWatched,
+                completed =
+                  if viz.completed then
+                    1
+                  else
+                    0
+                ,
+                viewedAt = viz.occurredAt.toString,
+                createdAt = now,
+                deviceId = Some(sessionData.deviceId)
               )
-
-          // Handle VideoVisualized events
-          videoVisualizations = events.flatMap(extractVideoVisualization)
-          _ <-
-            ZIO.foreachDiscard(videoVisualizations): viz =>
-              for
-                instant <- Clock.instant
-                now     = instant.toString
-                viewRow = VideoViewRow(
-                  id = UUID.randomUUID.toString,
-                  sessionId = viz.sessionId,
-                  userId = viz.userId,
-                  videoId = viz.videoId,
-                  durationWatchedSeconds = viz.durationWatched,
-                  completed =
-                    if viz.completed then
-                      1
-                    else
-                      0
-                  ,
-                  viewedAt = viz.occurredAt.toString,
-                  createdAt = now,
-                  deviceId = Some(sessionData.deviceId)
-                )
-                _ <- run(query[VideoViewRow].insertValue(lift(viewRow))).orDie
-              // Don't clear currentVideoId — it's needed during AdvertiserVideoSurvey phase
-              // It will be overwritten when a new video is assigned
-              yield ()
-        yield ()
-        end for
-      end handle
+              _ <- run(query[VideoViewRow].insertValue(lift(viewRow))).orDie
+            // Don't clear currentVideoId — it's needed during AdvertiserVideoSurvey phase
+            // It will be overwritten when a new video is assigned
+            yield ()
+      yield ()
+      end for
 
   private case class VideoVisualizationData(
       sessionId: whitelabel.captal.core.user.SessionId,

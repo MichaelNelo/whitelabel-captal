@@ -52,6 +52,15 @@ final class Tracing private[telemetry] (
   def setAttribute(name: String, value: Long): UIO[Unit] =
     current.get.map(Span.fromContext(_).setAttribute(name, value)).unit
 
+  def setAttributes(attributes: Attributes): UIO[Unit] =
+    current.get.map(Span.fromContext(_).setAllAttributes(attributes)).unit
+
+  /** An event on the fiber's current span: something that happened at a point in it, `attributes`
+    * saying what.
+    */
+  def addEvent(name: String, attributes: Attributes): UIO[Unit] =
+    current.get.map(Span.fromContext(_).addEvent(name, attributes)).unit
+
   /** Ends the span with the effect, an error when it failed with a `Throwable` or died: a typed
     * failure that is an answer — an HTTP response, say — is not the span's error.
     */

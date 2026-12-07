@@ -9,12 +9,7 @@ import zio.*
 
 /** The playbacks closed for a page that never said it ended, marked expired. */
 object PlaybackExpiryHandler:
-  def apply(): DbEventHandler[Event] =
-    new DbEventHandler[Event]:
-      def handle(events: List[Event], quill: QuillSqlite): Task[Unit] =
-        ZIO.foreachDiscard(events):
-          case Event.Video(VideoEvent.PlaybackExpired(playback, _, occurredAt)) =>
-            VideoFiles.expire(quill, playback.asString, occurredAt).unit
-          case _ =>
-            ZIO.unit
+  def apply(): DbEventHandler[Event] = DbEventHandler.cases[Event]:
+    case Event.Video(VideoEvent.PlaybackExpired(playback, _, occurredAt)) =>
+      (quill: QuillSqlite) => VideoFiles.expire(quill, playback.asString, occurredAt).unit
 end PlaybackExpiryHandler

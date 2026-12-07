@@ -31,28 +31,22 @@ object AnswerPersistenceHandler:
       ))
 
   def apply(ctx: SessionContext): DbEventHandler[Event] =
-    new DbEventHandler[Event]:
-      def handle(events: List[Event], quill: QuillSqlite): Task[Unit] =
-        import quill.*
-        for
-          sessionData <- ctx.getOrFail
-          instant     <- Clock.instant
-          answers = events
-            .flatMap(toAnswerRow(_, sessionData.sessionId, instant.toString))
-            .map(_.copy(deviceId = Some(sessionData.deviceId)))
-          _ <-
-            if answers.nonEmpty then
-              run(insertAnswersQuery(liftQuery(answers))).unit.orDie
-            else
-              ZIO.unit
-        yield ()
+    DbEventHandler.collecting(answers): (answered, quill) =>
+      import quill.*
+      for
+        sessionData <- ctx.getOrFail
+        instant     <- Clock.instant
+        answers = answered
+          .map(questionEventToRow(_, sessionData.sessionId, instant.toString))
+          .map(_.copy(deviceId = Some(sessionData.deviceId)))
+        _ <- run(insertAnswersQuery(liftQuery(answers))).unit.orDie
+      yield ()
 
-  private def toAnswerRow(event: Event, sessionId: user.SessionId, now: String): Option[AnswerRow] =
-    event match
-      case Event.Survey(SurveyEvent.QuestionAnswered(_, questionEvent)) =>
-        Some(questionEventToRow(questionEvent, sessionId, now))
-      case _ =>
-        None
+  /** The answers among a command's events. */
+  private val answers: PartialFunction[Event, QuestionEvent] = {
+    case Event.Survey(SurveyEvent.QuestionAnswered(_, questionEvent)) =>
+      questionEvent
+  }
 
   private def questionEventToRow(
       event: QuestionEvent,

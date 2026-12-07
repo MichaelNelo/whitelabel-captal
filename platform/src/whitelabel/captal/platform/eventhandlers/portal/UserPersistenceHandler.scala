@@ -33,41 +33,47 @@ object UserPersistenceHandler:
       query[SessionRow].filter(_.id == sessionIdParam).update(_.userId -> Some(userIdParam))
 
   def apply(ctx: SessionContext): DbEventHandler[Event] =
-    new DbEventHandler[Event]:
-      def handle(events: List[Event], quill: QuillSqlite): Task[Unit] =
-        import quill.*
-        val identified = events.collect:
-          case Event.User(e: UserEvent.UserCreated) =>
-            e.userId -> Some(e)
-          case Event.User(e: UserEvent.UserRecognized) =>
-            e.userId -> None
-        val links = events.collect:
-          case Event.Device(e: DeviceEvent.DeviceLinked) =>
-            e
-        val accepted = events.collect:
-          case Event.Device(e: DeviceEvent.TermsAccepted) =>
-            e
-        val acceptances =
-          ZIO.foreachDiscard(accepted)(e =>
-            Terms.accept(quill, e.deviceId, e.termsId, e.occurredAt.toString))
-        acceptances *>
-          ZIO.whenDiscard(identified.nonEmpty || links.nonEmpty):
-            for
-              sessionData <- ctx.getOrFail
-              instant     <- Clock.instant
-              _           <-
-                ZIO.foreachDiscard(identified): (userId, created) =>
-                  for
-                    _ <-
-                      ZIO.foreachDiscard(created): event =>
-                        val userRow = toUserRow(event, sessionData, instant.toString)
-                        run(insertUserQuery(liftQuery(List(userRow)))).unit
-                    _ <- run(updateSessionUserQuery(lift(sessionData.sessionId), lift(userId)))
-                    _ <- ctx.set(sessionData.copy(userId = Some(userId)))
-                  yield ()
-              _ <- ZIO.foreachDiscard(links)(link(quill, _))
-            yield ()
-      end handle
+    DbEventHandler.collecting(identifying): (events, quill) =>
+      import quill.*
+      val identified = events.collect:
+        case Event.User(e: UserEvent.UserCreated) =>
+          e.userId -> Some(e)
+        case Event.User(e: UserEvent.UserRecognized) =>
+          e.userId -> None
+      val links = events.collect:
+        case Event.Device(e: DeviceEvent.DeviceLinked) =>
+          e
+      val accepted = events.collect:
+        case Event.Device(e: DeviceEvent.TermsAccepted) =>
+          e
+      val acceptances =
+        ZIO.foreachDiscard(accepted)(e =>
+          Terms.accept(quill, e.deviceId, e.termsId, e.occurredAt.toString))
+      acceptances *>
+        ZIO.whenDiscard(identified.nonEmpty || links.nonEmpty):
+          for
+            sessionData <- ctx.getOrFail
+            instant     <- Clock.instant
+            _           <-
+              ZIO.foreachDiscard(identified): (userId, created) =>
+                for
+                  _ <-
+                    ZIO.foreachDiscard(created): event =>
+                      val userRow = toUserRow(event, sessionData, instant.toString)
+                      run(insertUserQuery(liftQuery(List(userRow)))).unit
+                  _ <- run(updateSessionUserQuery(lift(sessionData.sessionId), lift(userId)))
+                  _ <- ctx.set(sessionData.copy(userId = Some(userId)))
+                yield ()
+            _ <- ZIO.foreachDiscard(links)(link(quill, _))
+          yield ()
+
+  /** A user created or recognized, a device linked to one, or terms accepted on one. */
+  private val identifying: PartialFunction[Event, Event] = {
+    case event @ Event.User(_: UserEvent.UserCreated | _: UserEvent.UserRecognized) =>
+      event
+    case event @ Event.Device(_: DeviceEvent.DeviceLinked | _: DeviceEvent.TermsAccepted) =>
+      event
+  }
 
   /** Seen together again only moves `last_seen_at`, to the value lifted rather than read back from
     * `excluded`: Quill 4.9.0 names `excluded`'s column by the field, `EXCLUDED.lastSeenAt`, which

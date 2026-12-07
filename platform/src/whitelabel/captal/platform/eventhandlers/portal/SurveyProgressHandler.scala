@@ -17,59 +17,56 @@ import zio.*
 object SurveyProgressHandler:
   final private case class ProgressUpdate(userId: user.Id, surveyId: survey.Id)
 
-  def apply(): DbEventHandler[Event] =
-    new DbEventHandler[Event]:
-      def handle(events: List[Event], quill: QuillSqlite): Task[Unit] =
-        import quill.*
-        val updates = events.flatMap(extractProgressUpdate)
-        ZIO.foreachDiscard(updates): update =>
-          for
-            now         <- Clock.instant.map(_.toString)
-            existingOpt <-
-              run(
-                SurveyService.findByUserAndSurveyQuery(lift(update.userId), lift(update.surveyId)))
-                .map(_.headOption)
-                .orDie
-            progressId <-
-              existingOpt match
-                case Some(existing) =>
-                  run(SurveyService.updateTimestampQuery(lift(existing.id), lift(now)))
-                    .orDie
-                    .as(existing.id)
-                case None =>
-                  val newId = UUID.randomUUID.toString
-                  val emptyQuestionId: Option[survey.question.Id] = None
-                  val emptyCompletedAt: Option[String] = None
-                  run(
-                    SurveyService.insertProgressQuery(
-                      lift(newId),
-                      lift(update.userId),
-                      lift(update.surveyId),
-                      lift(emptyQuestionId),
-                      lift(emptyCompletedAt),
-                      lift(now),
-                      lift(now))).orDie.as(newId)
-            isComplete <-
-              run(SurveyService.isSurveyCompleteQuery(lift(update.userId), lift(update.surveyId)))
-                .orDie
-            _ <-
-              ZIO.when(isComplete)(
-                run(SurveyService.markCompleteQuery(lift(progressId), lift(now), lift(now))).orDie)
-          yield ()
-      end handle
+  private val progressing: PartialFunction[Event, ProgressUpdate] = {
+    case Event.Survey(SurveyEvent.QuestionAnswered(surveyId, questionEvent)) =>
+      ProgressUpdate(answeredBy(questionEvent), surveyId)
+  }
 
-  private def extractProgressUpdate(event: Event): Option[ProgressUpdate] =
+  def apply(): DbEventHandler[Event] =
+    DbEventHandler.collecting(progressing): (updates, quill) =>
+      import quill.*
+      ZIO.foreachDiscard(updates): update =>
+        for
+          now         <- Clock.instant.map(_.toString)
+          existingOpt <-
+            run(SurveyService.findByUserAndSurveyQuery(lift(update.userId), lift(update.surveyId)))
+              .map(_.headOption)
+              .orDie
+          progressId <-
+            existingOpt match
+              case Some(existing) =>
+                run(SurveyService.updateTimestampQuery(lift(existing.id), lift(now)))
+                  .orDie
+                  .as(existing.id)
+              case None =>
+                val newId = UUID.randomUUID.toString
+                val emptyQuestionId: Option[survey.question.Id] = None
+                val emptyCompletedAt: Option[String] = None
+                run(
+                  SurveyService.insertProgressQuery(
+                    lift(newId),
+                    lift(update.userId),
+                    lift(update.surveyId),
+                    lift(emptyQuestionId),
+                    lift(emptyCompletedAt),
+                    lift(now),
+                    lift(now))).orDie.as(newId)
+          isComplete <-
+            run(SurveyService.isSurveyCompleteQuery(lift(update.userId), lift(update.surveyId)))
+              .orDie
+          _ <-
+            ZIO.when(isComplete)(
+              run(SurveyService.markCompleteQuery(lift(progressId), lift(now), lift(now))).orDie)
+        yield ()
+
+  private def answeredBy(event: QuestionEvent): user.Id =
     event match
-      case Event.Survey(SurveyEvent.QuestionAnswered(surveyId, questionEvent)) =>
-        questionEvent match
-          case evt: QuestionEvent.EmailQuestionAnswered =>
-            Some(ProgressUpdate(evt.userId, surveyId))
-          case evt: QuestionEvent.ProfilingQuestionAnswered =>
-            Some(ProgressUpdate(evt.userId, surveyId))
-          case evt: QuestionEvent.LocationQuestionAnswered =>
-            Some(ProgressUpdate(evt.userId, surveyId))
-          case evt: QuestionEvent.AdvertiserQuestionAnswered =>
-            Some(ProgressUpdate(evt.userId, surveyId))
-      case _ =>
-        None
+      case evt: QuestionEvent.EmailQuestionAnswered =>
+        evt.userId
+      case evt: QuestionEvent.ProfilingQuestionAnswered =>
+        evt.userId
+      case evt: QuestionEvent.LocationQuestionAnswered =>
+        evt.userId
+      case evt: QuestionEvent.AdvertiserQuestionAnswered =>
+        evt.userId
 end SurveyProgressHandler

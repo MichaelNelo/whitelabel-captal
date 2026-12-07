@@ -12,3 +12,5 @@ object TransactionalEventHandler:
           dbHandler.handle(events, quill)
         .tapError: error =>
           ZIO.logError(s"Event handling failed, transaction rolled back: ${error.getMessage}")
+
+      override def handles(event: Event): Boolean = dbHandler.handles(event)
