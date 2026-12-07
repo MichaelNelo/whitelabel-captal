@@ -1,8 +1,60 @@
 = Pending work
 
-Work that is known, decided or diagnosed but not finished. Each entry says what is true now, what
-is wrong with it, and what settling it would involve. Nothing here is speculative — every claim was
-verified against the configuration or the code at the path given.
+Work that is decided and not done: plans, features and fixes to implement. Each entry says what is
+to be done, what it involves, and what is still open about it. Nothing here is speculative — every
+claim was verified against the configuration or the code at the path given. Risks and limitations
+nothing has been decided about are in xref:possible-problems.adoc[Possible problems].
+
+== The API's routes run their flows by hand
+
+Every backoffice tool, resource and background job runs a `core` command or query, built with
+`Adapters` (`mcp/tools/`). The API's routes do not: each authorises the session, reads the instant,
+takes its flow from the environment, executes it and turns its failure into an `ApiError` itself,
+and five files carry their own copy of `asApiError`. Agreed on 2026-12-07, in this order:
+
+. *The endpoints' extension*, `endpoint.runs(flow)(command)(answer)` and `endpoint.reads(query)`,
+  as xref:flow-adapters-plan.adoc[the flow adapters plan] sketches it, and each routes class taking
+  its flows in its constructor rather than from the environment. Sixteen routes run a flow; the
+  recovery events stream (SSE) stays written by hand, with its flow passed in.
+. *Reads become queries*: the terms in force (`GET /api/terms`, today `Terms.current` and
+  `Terms.translations`), the locales and the texts of one (`LocaleService`), the location's wait
+  policy and its UniFi access (read in `Flows` with `LocationRecovery` and `LocationService`). The
+  routes that read the session again after their command — finish, redeem, status — get what they
+  answer from the command instead.
+. *Writes become events*: the phase six routes write with `SessionService.setPhase` after their
+  command — the next survey, video and advertiser survey, the advertiser's answer, accepting the
+  terms and starting — which no event of the command's carries; the locale `PUT
+  /api/session/locale` writes with `setLocale`; and the server error `ApiErrors` records with
+  `Errors.recordServer`. The dev-only `reset-phase` stays as it is.
+. *The environment's aliases go*: with no flow and no `QuillSqlite` in a route's environment, the
+  seven `FullEnv` of the routes are inferred, and `AppLayers.FullEnv` keeps only what `makeSome`
+  needs named — the routes classes, `Server.Config` and `JobRunner`.
+
+== An outbox for the handlers that call other systems
+
+Proposed in conversation and not yet agreed. `UnifiAccessHandler` calls a controller after the
+commit, in the request's fiber; a process that dies between the two loses the authorization, and a
+failed call is only logged. The plan:
+
+* *A table `event_deliveries`*, one row per event and handler that must act on it — handler, owner
+  (the location, or the backoffice), state, attempts, last error, when to retry, `traceparent` —
+  written in the chain's transaction next to `event_log`, so an event that is not committed leaves
+  nothing to deliver.
+* *Pushed, not polled*: after the commit the flow hands the new deliveries to the `JobScheduler`'s
+  queue, and each process delivers its own events. At start the scheduler loads its owner's pending
+  and failed deliveries, as it rehydrates expiries.
+* *At least once, without locks*: two tasks of one location overlap during a deploy, so an outbox
+  handler is idempotent. A failure retries after a fixed, configurable time, without limit; a
+  handler marks a delivery done when it no longer means anything.
+* *Pieces*: the migration; `Outbox.handler(name)(pf)(act)`, its place in the chain and the
+  dispatcher; `ScheduledJob.Deliver` and its rehydration; `UnifiAccessHandler` moved to it; tests
+  for delivery, retry and rehydration, and an E2E scenario restarting a location with a delivery
+  pending.
+
+Open: whether the backoffice's handlers that write S3 and CloudFront — `AssetPublishingHandler`,
+`ReplacedFileDeletionHandler`, whose failed deletion today leaves the object in the bucket — come in
+with UniFi or after it, and whether a table of its own is right where the request said "the events'
+table". `PlaybackHandler` stays out: the request needs its answer.
 
 == rqlite: continue_on_failure turns data loss into a healthy boot
 
@@ -20,117 +72,42 @@ Once a backup exists, `false` is the correct value: the task should die rather t
 database. Settling it means booting empty only when no backup exists, and failing when one exists
 and cannot be restored.
 
-`backup_interval` defaults to `1m` (`terraform/modules/rqlite/variables.tf`) and neither `local`
-nor `prod` overrides it, so one minute of writes is the RPO on total cluster loss.
+== Production has no pseudonym key
 
-== Destroying an environment does not come clean
+`TRACE_PSEUDONYM_KEY` is set by no module (xref:../tracing.adoc[Tracing]), so every sensitive value
+a production trace carries shows as `\***` rather than as a pseudonym: two spans of one device do
+not show as one. It belongs in the API's and the backoffice's task definitions as a secret, by
+`valueFrom`, like `OTEL_EXPORTER_OTLP_HEADERS`.
 
-Verified in `terraform/`:
+== Logs go to CloudWatch, apart from their traces
 
-* No `force_destroy` on any of the four buckets — `s3-backend/terraform_state`,
-  `rqlite/rqlite_backup`, `cli-releases/releases`, `cloudfront/assets`. A destroy fails on any that
-  holds objects.
-* Three have versioning enabled, so `aws s3 rm --recursive` is not enough: object *versions* and
-  delete markers have to go too, via `list-object-versions` and `delete-objects`.
-* `modules/s3-backend` carries `prevent_destroy = true` on the state bucket. Tofu refuses it, which
-  is correct while that bucket holds the state being used.
-* `modules/ecr` declares no `force_delete`, so a repository holding images fails.
-* Per-location target groups and listener rules are created by `DeployTargets.ensureTargetGroup`
-  with the AWS SDK, not by tofu. They are absent from state and survive a destroy, pointing at an
-  ALB that no longer exists.
+Every task logs through `awslogs` (`mcp/aws/Deploy.scala` for the locations, the modules for the
+rest), and a log line does not carry the trace it was written in. Sending the logs over OTLP, with
+the `trace_id` of the fiber's current span (`Tracing`'s `FiberRef`), puts them next to their traces;
+then the log groups can go.
 
-`aws_s3_bucket.releases` holds CLI releases — content, not replaceable infrastructure. Anything in
-it that exists nowhere else should be copied out before a destroy.
+== Global Accelerator can go
 
-== ensureTargetGroup never corrects an existing target group
+It exists to give the controllers' External Portal a static IPv4 in front of the ALB's HTTP
+listener (`terraform/main.tf`, `enable_global_accelerator`). The UniFi gateway takes a hostname
+instead, so a stable DNS name for that listener is enough, and the MAC rules stay as they are.
+Settling it: the name, the controllers pointed at it, then `enable_global_accelerator = false` in
+production.
 
-`mcp/src/whitelabel/captal/mcp/aws/Deploy.scala`. `healthCheckPath(slug)` is `/$slug/api/health`
-and is passed only to `createTargetGroup`:
+== The backoffice's runner queries outside any trace
 
-[source,scala]
-----
-find.flatMap:
-  case Some(arn) => ZIO.succeed(arn)   // exists: returned untouched
-  case None      => createTargetGroup(... .healthCheckPath(targets.healthCheckPath(slug)) ...)
-----
+`OperationRunner` reads the next run in a loop (`.forever`) and refreshes the heartbeat of the one
+it runs (`Schedule.spaced`), outside any span, so each of those statements is a trace of its own —
+`SELECT mcp_deploy_runs`, `UPDATE mcp_deploy_runs` — among the ones that are a use case. Each pass
+belongs in a span, or out of the traces.
 
-Nothing in `mcp/` calls `modifyTargetGroup`. A target group created with a different path keeps it,
-silently. That matters because the portal no longer serves `/api/health` unprefixed — see the slug
-prefix entry in `decisions.adoc` — so a group still probing the unprefixed path marks every task
-unhealthy.
+== The rqlite driver is behind its server
 
-The ALB module's own default target group uses `var.health_check_path`, default `/api/health`, and
-no environment overrides it. Two target groups with two different paths, only one of which the
-server answers.
-
-== The slug prefix has no test coverage
-
-`ApiBase` puts the location slug into each `Endpoint`'s `RoutePattern`. `TestLayers` provides
-`ApiBase.none`, so the suite only ever exercises the unprefixed form. The prefixed form was verified
-by starting the dev server and asking for both paths; nothing in CI would catch a regression.
-
-Covering it means either a suite that builds the routes with a slug-bearing `ApiBase`, or accepting
-that this stays a manual check and saying so where someone will read it.
-
-== The browser's decoders are only checked on the JVM
-
-`WireContractSuite`, `ClientDecodeSuite` and `WireCheck` read responses with the browser's circe
-decoders compiled for the JVM. The browser runs them compiled to JavaScript, and Scala.js differs at
-some edges: `Long`, number formatting, `java.time` through `scala-java-time`. A response that passes
-on the JVM and fails in the browser reaches the guest as a client error report, with its wait.
-
-Covering it means running the contract's values through the decoders on Scala.js: a test module for
-`client`, or for `messages-js`, which needs a JavaScript runtime in the build.
-
-== First paint on slow links waits on brand-icon.svg
-
-At 1.6 Mbps first paint is 980 ms with or without the preload hints. It tracks `brand-icon.svg`, which
-finishes at 965 ms: the loader has no text, so the first contentful paint is that 730-byte image. It
-needs a round trip of its own and queues behind the bundle on a saturated pipe. It was already 756 ms
-before the hints; they exposed it rather than causing it. The fix makes first paint depend on the
-document alone: the icon inline as a data URI, the loader's rules in a `<style>`, and `styles.css` out
-of the render-blocking path. First paint would then be one round trip, better than it has ever been.
-Not done, because the venue connections are not 1.6 Mbps and at their speeds there is nothing left to
-win. Revisit if the connections change. Measured against the hints in `preloadLinks`
-(`mill-build/src/millbuild/Bundle.scala`); see "Client and bundle" in `decisions.adoc`.
-
-== The change feed drops what rqlite drops, and stalls on a change set too large
-
-The relay publishes to SNS and keeps nothing (xref:relay-sns-sqs-plan.adoc[the relay plan], done),
-which leaves two cases no subscriber hears of. A post rqlite drops after its six minutes of retries —
-the relay down that long, or every publish refused — reaches no queue, and nothing tells the
-subscribers: each finds out only when it next starts and rebuilds. And a change set larger than a
-topic takes (256 KiB) fails its post every time, so the feed stalls until rqlite drops it. Neither has
-been seen: the relay is replaced overlapped, and the tables it publishes hold small rows.
-
-== The API's routes run their flows by hand
-
-Every backoffice tool, resource and background job runs a `core` command or query, and
-xref:admin-core-plan.adoc[the admin core plan] is done. One piece of the plans that got it there is
-left: the API's routes run their flows by hand. The extension the backoffice's tools are built with
-(`Adapters`) has its counterpart for typed endpoints in xref:flow-adapters-plan.adoc[the flow
-adapters plan], left for the next time the routes are reworked.
-
-== The Redlock is the simple version
-
-Every lock is in Redis since 2026-11-15, and two things the lock does not do yet are known. An instance
-restarted without persistence is not held back from answering for a lock's time, as Redis asks;
-with the one instance there is, that changes nothing, with three it would. And a runner frozen past
-its lock's time can start its next step before the extension that reports the loss answers.
-
-== The backoffice cannot talk to UniFi yet
-
-`mcp` resolves zio-http 3.11.3, which `zio-http-mcp` requires, while `platform`'s `UnifiClient` is
-compiled against 3.0.1. The backoffice never loads that class today because it never authorizes guests.
-Calling a UniFi controller from it needs the two versions aligned first, or it fails at runtime with a
-`NoSuchMethodError` rather than at compile time. See `decisions.adoc`, "The Mill build".
-
-== Other modules stay on Scala 3.8.0
-
-Only `mcp` is on Scala 3.10.0. Quill 4.8.6 is the last release and predates 3.10, so every module moved
-there would need a `QuillArrow`-style shim on each `update` assignment; `mcp` has one (see
-`decisions.adoc`, "The Mill build"). Revisit when Quill ships a release for 3.10, or when the repositories
-stop depending on it.
+The driver is 10.5.2.1 against rqlite 10.6.1; 10.6.1.0 passes a failed statement's code through,
+which nothing here reads yet. Both versions cut a plain statement at every `;` outside quotes and
+comments, `BEGIN … END` included (`L4Jdbc.split`, also on the driver's `master`), which is why a
+migration that creates a trigger is a class (see xref:../database.adoc[Database]). Settling it: the
+upgrade, and the split reported upstream.
 
 == The dev servers run on the build's own output
 
@@ -146,18 +123,16 @@ would stop that recompile, has not been checked.
 Metals, through Mill's BSP server, evaluates the test modules' `forkEnv`, and `mcp.test`'s depends on
 `localStackStamp` and `localStackInfra`: an import after a build edit starts the test databases and
 LocalStack and applies the local configuration (see `incidents.adoc`, "Long-running local
-processes"). The setup would have to move out of `forkEnv` into the test commands themselves.
+processes"). The setup has to move out of `forkEnv` into the test commands themselves.
+
+== create_location is under content:write
+
+`create_location` requires `content:write` (`mcp/tools/LocationTools.scala`), and its comment says
+why that is wrong: a location is structural, and "a translator holding `content:write` should not be
+able to stand up a portal". The comment's reason for it — the only write scope there was — no longer
+holds: `infra:deploy` and `infra:destroy` exist. Open: which of those, or a scope of its own.
 
 == Documentation still in flight
 
-* `docs/mcp-iam.adoc`'s policy does not cover the deploy tools, and xref:../mcp.adoc[] does.
-  Reconciling the two — one of them should own the IAM account — is open.
-* Everything `docs/features.adoc` could not confirm against the code is marked in the document
-  itself, under "Not built". Each of those is a product question, not a documentation gap.
-* Done on 2026-10-29: the comment pass covered `build.mill`, every `*/package.mill` and
-  `mill-build/`, which the earlier sweep (`*.scala` only) had missed. The rationale moved here:
-  `decisions.adoc`, "The Mill build"; `incidents.adoc`, "The Mill build"; `history.adoc`. The Spanish
-  historical comment at the end of `build.mill` is in `history.adoc`, "The maintenance page".
-
-Only the `SKILL.md` files are still Markdown, and they stay that way by name: both the agent harness
-and `Skills.load` find them by that exact filename.
+`docs/mcp-iam.adoc`'s policy does not cover the deploy tools, and xref:../mcp.adoc[] does.
+Reconciling the two — one of them should own the IAM account — is open.

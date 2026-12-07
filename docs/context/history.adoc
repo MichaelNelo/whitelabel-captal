@@ -82,9 +82,9 @@ Renamed to `platform/`. Same code, same package move: `whitelabel.captal.infra` 
 
 === `modules/vpc`
 
-Deleted from the OpenTofu configuration in favour of the account's default VPC. **Not applied** —
-see xref:pending.adoc[pending work], where the consequences are spelled out, because deployed
-environments still live in the VPC that module created.
+Deleted from the OpenTofu configuration in favour of the account's default VPC. Not applied at
+first, while `dev` still lived in the VPC that module created; the environments built since,
+`local` and `prod`, are on the default VPC.
 
 === `modules/mcp-iam`
 
@@ -173,8 +173,9 @@ derived:
 The repository has carried, at various points, `agents.adoc` as a catch-all, Markdown files with
 upper-case names under `docs/`, a `docs/handoff/` tree of numbered AsciiDoc, and `client/STYLING.md`.
 The convention now is AsciiDoc with lower-case names, architecture under `docs/`, context under
-`docs/context/`, and a short `readme.adoc` in each subproject saying what it does. The migration is
-not finished — xref:pending.adoc[pending work] lists what is left.
+`docs/context/`, and a short `readme.adoc` in each subproject saying what it does. Only the
+`SKILL.md` files are still Markdown, and they stay that way by name: both the agent harness and
+`Skills.load` find them by that exact filename.
 
 == Stale-reference checklist
 

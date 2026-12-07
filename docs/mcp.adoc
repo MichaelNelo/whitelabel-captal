@@ -21,22 +21,11 @@ object mcp extends BaseModule:
 writes the same database `api` reads, through the same Quill setup, but has no HTTP endpoint table
 of its own in the usual sense: the entire surface is MCP tools, resources and one prompt.
 
-It is also the one module pinned to a newer Scala: `3.10.0` against the rest of the tree's `3.8.0`,
-forced upward by `zio-http-mcp` 0.10.0's published TASTy version (a 3.9 compiler refuses it outright
-with "expected stable TASTy from 28.0 to 28.9"). That one version bump breaks Quill: `->` became an
-inline extension method in 3.10, and Quill's macro parser matches the literal `ArrowAssoc.->` call
-that no longer appears in the expanded tree, so every `update(_.column -> lift(value))` in this
-module stops compiling. `QuillArrow.scala` is the fix — one `inline def` reproducing 3.10's own `->`
-shape exactly, imported per file wherever a Quill mutation names a column:
-
-[source,scala]
-----
-extension [A](inline self: A)
-  inline def ->[B](inline that: B): (A, B) = Predef.ArrowAssoc(self).->(that)
-----
-
-`mcp.scalafixConfig` is pinned separately for the same reason: scalafix's `RemoveUnused` refuses to
-run at all under 3.10.
+It is also what sets the build's Scala, `3.10.0`: `zio-http-mcp` 0.10.0 publishes TASTy no older
+compiler reads (a 3.9 compiler refuses it outright with "expected stable TASTy from 28.0 to 28.9"),
+and a module depends only on TASTy as old as its own compiler. Quill, which parses `->` in an
+`update`, an `insert` or a `schemaMeta`, does so on 3.10 from 4.9.0, published under `dev.zio` (see
+xref:build.adoc[Build]).
 
 Its own dependency set brings in the AWS SDK's *synchronous* clients only (`s3`, `cloudfront`,
 `ecs`, `elasticloadbalancingv2`, `cloudwatchlogs`), each with `netty-nio-client` excluded — the
@@ -147,7 +136,10 @@ signed upload URL. Storage stays out of `core`: what only the bucket knows is ch
 The flows are composed once, in `Main`'s layers, each through the chain that writes its domain and
 logs it (see xref:platform.adoc[Platform]): `LocationFlows`, `ContentFlows` (recovery, terms,
 translations, advertisers, surveys), `AssetFlows`, `VideoFlows` and `OperationFlows`, each naming
-its flows as type aliases (`ContentFlows.CreateAdvertiser`). `Queries` builds the queries the same
+its flows as type aliases (`ContentFlows.CreateAdvertiser`). Each is traced as the API's are
+(`Traces`; see xref:tracing.adoc[Tracing]), so a tool's span holds the command's `flow` span, and a
+builder that composes them by hand — a spec's environment — takes the `Traces` too, `Traces.noop`
+where nothing records. `Queries` builds the queries the same
 way, in two groups: `Queries.Database`, those that read only the database, and `Queries.Assets`,
 those that read the bucket too. `CaptalMcp.Env` is all of them, with the `OperatorContext` the flows
 log under.
@@ -167,9 +159,6 @@ decides, and a statement rqlite refuses fails the commit. The one write outside 
 tokens' (<<Tokens>>), which `Writes.expectOne` checks: rqlite reports a rejected statement as an
 `error` field inside an ordinary HTTP 200, which the JDBC driver turns into "0 rows affected" rather
 than an exception (see xref:database.adoc[Database]).
-
-`QuillArrow.scala` is the Scala 3.10 compatibility patch described above, under <<What the module
-is>>.
 
 == Auth and scopes
 
@@ -880,11 +869,13 @@ at once with a run.
 
 A tool runs `StartOperationCommand` (`core`), which decides whether the operation may start and with
 which steps, reading through `RunRepository` whether an operation is going on the location and
-whether its latest run was left unfinished. When it starts one, the flow takes the location's lock
-for the run (below), writes the run to `mcp_deploy_runs` — and, for a deploy or a resume, takes the
-location's access points in `active_access_points`, failing the start with `AccessPointHeld` when
-another location took one first (see xref:platform.adoc#access-point-taking[Platform]) — in one
-transaction, and queues it. A pause or a destroy lets them go once it succeeds: while a pause runs,
+whether its latest run was left unfinished. A deploy's or a resume's start runs under the lock on
+taking access points (`AccessPointLock`, see xref:platform.adoc#access-point-taking[Platform]),
+so the command's reading that no other location took them holds until the run is written. When it
+starts one, the flow takes the location's lock for the run (below), writes the run to
+`mcp_deploy_runs` — and, for a deploy or a resume, takes the location's access points in
+`active_access_points` — in one transaction, and queues it. Registering or moving an access point
+runs under the same lock, since a deployed location takes it at once. A pause or a destroy lets them go once it succeeds: while a pause runs,
 the location still serves.
 `OperationRunner`, started by `Main`, takes each run on a fiber of its own, adopting its lock: it
 walks the run's steps in `core`'s order through `InfraSteps` (ECS, the load balancer, S3,
@@ -1264,7 +1255,8 @@ the IAM soft-mode assertion run against this server's own policy.
 * xref:context/decisions.adoc[Decisions] — why tools, not resources, carry most of this server's
 surface; why tokens are static bearer tokens rather than OAuth; why the schema generator was
 replaced.
-* xref:context/pending.adoc[Pending work] — `create_location`'s scope, and the slug-prefix gap this
-server's deploy tools interact with.
+* xref:context/pending.adoc[Pending work] — `create_location`'s scope.
+* xref:context/possible-problems.adoc[Possible problems] — the slug-prefix gap this server's deploy
+tools interact with.
 * xref:context/history.adoc[History] — the removed CLI the onboarding prompt still, stalely, refers
 to.

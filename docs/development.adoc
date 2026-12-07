@@ -56,7 +56,7 @@ overflow in the compiler" and nothing about the actual code; see xref:testing.ad
 Every module mixes in the same two capabilities through `BaseModule` (JVM) and `BaseJSModule`
 (Scala.js): `ScalafmtModule` and `ScalafixModule`. `.scalafmt.conf` pins `scalafmt` `3.10.4` against
 the `scala3` dialect and aggressively removes redundant braces and parens in favour of Scala 3's
-colon syntax; `.scalafix.conf` runs `OrganizeImports` and `RemoveUnused`. Three tasks matter across
+colon syntax; `.scalafix.conf` runs `OrganizeImports`. Three tasks matter across
 every module at once, using Mill's `__` wildcard selector:
 
 [cols="1,3"]
@@ -70,14 +70,14 @@ every module at once, using Mill's `__` wildcard selector:
 |Applies `scalafmt` to every module (`__.checkFormat` checks without writing).
 
 |`mill __.fix`
-|Applies the scalafix rules to every module (`__.checkFix` checks without writing).
+|Applies the scalafix rules to every module (`__.fix --check` checks without writing).
 |===
 
-`mcp` is the one module that diverges: it compiles against Scala `3.10.0` rather than the rest of
-the tree's `3.8.0` (forced upward by `zio-http-mcp`'s published TASTy version — see
-xref:mcp.adoc[MCP backoffice]) and declares its own `scalafixConfig`, because scalafix's
-`RemoveUnused` refuses to run at all under 3.10. `__.fix` still reaches it correctly; it is simply
-running a different, per-module configuration there.
+Every module compiles with Scala `3.10.0` (`ScalaVersion` in `mill-build/src/millbuild/Modules.scala`),
+which `zio-http-mcp`'s published TASTy version forces — see xref:mcp.adoc[MCP backoffice]. scalafix
+refuses `RemoveUnused` and `OrganizeImports.removeUnused` under 3.10, comparing versions as text, so
+`.scalafix.conf` leaves both out: `__.fix` groups and sorts imports, and an unused one is a compile
+warning to delete by hand.
 
 == Running rqlite
 

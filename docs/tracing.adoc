@@ -13,13 +13,15 @@ depend on it; `core` does not.
 `Tracing` (`telemetry/Tracing.scala`) opens spans over the Java API and keeps the current one in a
 `FiberRef[Context]`, not in OpenTelemetry's thread-local: a fiber moves between threads, so a span
 kept on one would be lost on the next, and a forked fiber inherits the `FiberRef` and so its parent.
-Every span is opened explicitly, in ZIO. Its four operations:
+Every span is opened explicitly, in ZIO. Its operations:
 
 * `span(name, kind, attributes)(effect)` — `effect` in a child of the current span.
 * `continuing(headers, name, kind)(effect)` — `effect` in a span continuing the trace `headers`
   carry as W3C trace context (`traceparent`, `tracestate`), or starting one when they carry none.
 * `context` — the current span as those headers, for a message to carry.
-* `setAttribute(name, value)` on the current span.
+* `setAttribute(name, value)` and `setAttributes(attributes)` on the current span.
+* `addEvent(name, attributes)` — an event on the current span: something that happened at a point
+  in it.
 
 A span ends with its effect, as an error when the effect failed with a `Throwable` or died. A typed
 failure that is an answer — an HTTP error response, say — leaves the span's status unset.
@@ -45,10 +47,15 @@ error status.
 |===
 |Span |Where, and what it carries
 
-|`<METHOD> <path>`, server
+|`<Command> @ <location>`, or `<METHOD> <path>`, server
 |Every request to the API (`HttpApp`) and to the backoffice (`Main`), continuing a `traceparent`
-header when one comes, with `http.response.status_code`. The two middlewares are separate: the API
-is on zio-http 3.0 and the backoffice on 3.11, where a handler runs in the request's `Scope`.
+header when one comes, with `http.response.status_code`. Opened as `<METHOD> <path>`, and named by
+the first command it executes after that use case and the location it is for — `StartPlayback @
+e2e-plaza-x1y2` — so the traces list reads as what was done and where (`Tracing.naming`, from
+`Traces`). The location is the command's `slug`, which the backoffice's carry, or else the process's
+own, `LOCATION_SLUG`, which a location's API has. A request that executes no command keeps its
+method and path. The two middlewares are separate: the API is on zio-http 3.0 and the backoffice on
+3.11, where a handler runs in the request's `Scope`.
 
 |`tool <name>`
 |Every call to a backoffice tool (`ToolSchema.traced`), applied with the visibility rule in
@@ -62,9 +69,25 @@ statement's values are bound parameters, never in its text, so none of them reac
 `transaction` wraps the statements a transaction runs. rqlite emits no traces itself: this is where
 the database shows in one.
 
+|`flow <Command>`
+|Each command the API and the backoffice execute (`Traces`, in `platform/traces`): everything it
+took, from what decided it to what wrote it — and, for an access point's command, the dispatch rules
+written after the commit. The name drops the `Command` suffix: `flow EnterPortal`. The backoffice's
+runs and upkeep execute commands outside any request — `CompleteOperation`, `CollectReplacedFiles`,
+`ExpirePlayback` — each a trace of its own, begun by a span named as a request's is,
+`<Command> @ <location>`, or `<Command>` alone when it names no location.
+
+|`command <Command>`
+|Inside the flow's span, what decided the command: its handler, and the statements it read. With
+the command as attributes: `command.type`, and `command.payload.*` (see
+<<what-a-span-shows>>).
+
 |`events <handler>`
-|Each event handler of the API's chains (`TracedEventHandler`), the transactional ones inside the
-`transaction` span: which handler a write came from.
+|Each event handler of the API's and the backoffice's chains that one of the command's events
+concerns (`Traces`), the transactional ones inside the `transaction` span: which handler a write
+came from. Each of those
+events is a span event on it, named after its case — `Session.SessionStarted` — with `event.type`
+and `event.payload.*`. A handler none of the events concern has no span.
 
 |`UniFi <action>`, client
 |Each call to a venue's controller (`UnifiClient.traced`), with `server.address`. The guest's MAC
@@ -78,8 +101,55 @@ stays out: it identifies a person's device.
 `cdc.change.index`.
 |===
 
-Flows have no span of their own: a request's span holds the statements its handler reads and the
-event handlers' spans hold what it writes.
+[[what-a-span-shows]]
+== What a span shows of a command or an event
+
+`SpanPayload` (`platform/traces`) writes a value as attributes through its zio-schema: each field
+under a dotted key (`command.payload.redirect.apMac`), a sequence's items by index, up to 20, a
+value's first 1,000 characters — a stylesheet is a field too — and an enum's case as its name where
+it has no fields (`event.payload.phase` = `Welcome`) or under `.type` beside them where it has. The
+schemas are `traceSchemas`, derived for the application's `Event` and every command a flow executes,
+the portal's and the backoffice's; they read values and never decode one.
+
+A guest's personal data and credentials never show as they are. `core` marks them with
+`@sensitive(kind)` (`core/annotations`), a `Sensitivity`:
+
+[cols="1,3"]
+|===
+|Kind |Marked on
+
+|`Email`
+|`user.Email`, everywhere, through its schema; the email question's answer, on
+`AnswerEmailCommand.answer` and `EmailQuestionAnswered.answer`.
+
+|`DeviceMac`
+|The device's MAC: `Redirect.clientMac`, `Signals.clientMac`, `SessionStarted.clientMac`. On the
+field, since a `Mac` is an access point's too, and an access point's shows as it is.
+
+|`Fingerprint`
+|The link shortener's fingerprint: `Redirect.fingerprint`, `Signals.fingerprint`,
+`SessionStarted.fingerprint`.
+
+|`Session`
+|`user.SessionId`, everywhere: its cookie lets whoever holds it act as that guest.
+
+|`Secret`
+|`location.Secret`, a controller's token, everywhere: `UpdateControllerCommand.token`, a new
+controller an access point's command brings, the controller events.
+|===
+
+What a marked field holds, or a value of a marked type, shows as a pseudonym (`Pseudonyms`):
+`<kind>#` and the first 12 hex digits of its HMAC-SHA256 under `TRACE_PSEUDONYM_KEY`. Only the
+leaves are: a marked answer still shows which case of `AnswerValue` it is. The same value shows as
+the same pseudonym in every trace, so one device or session can be followed across them: a MAC is
+read in whatever spelling it came, and an email in lower case, before it is hashed. An HMAC rather
+than a plain hash, since there are few enough MACs to hash them all. A `Secret` shows as `\***`
+whatever the key, and every sensitive value does when the key is unset. Free text, a redirect URL
+and a user agent are not marked.
+
+`@sensitive` is read through the schemas `DeriveSchema` builds in `platform`, from the field and
+type annotations it keeps. That needs Scala 3.9 or later, which the build is: on 3.8, a schema
+derived in one module for a type annotated in another fails the compiler (`position not set`).
 
 == Across the relay
 
@@ -103,23 +173,64 @@ context, so nothing at the relay can name it.
 |Variable |Set by
 
 |`OTEL_EXPORTER_OTLP_ENDPOINT`
-|`modules/mcp` and `modules/cdc`, from the configuration's `otlp_endpoint` output,
+|`modules/mcp` and `modules/cdc`, from the configuration's `otlp_endpoint` output:
+`http://openobserve.<namespace>:5081` where `enable_openobserve` is on (`local`), otherwise
 `http://jaeger.<namespace>:4317`; `deploy_location` forwards the backoffice's own to every
 location's task, and a release (`rollLocations`) sets it on every location it moves.
+
+|`OTEL_EXPORTER_OTLP_HEADERS`
+|Only where OpenObserve runs, which takes basic auth: a secret every task definition references
+(`secrets`, `valueFrom`), the backoffice's and the relay's from `modules/openobserve`'s output. The
+backoffice is told its ARN as `OTEL_EXPORTER_OTLP_HEADERS_SECRET_ARN` and references it in every
+location's task definition; a release sets it on every location it moves.
 
 |`OTEL_SERVICE_NAME`
 |`captal-mcp`, `captal-cdc`, and `captal-api` for every location.
 
 |`OTEL_RESOURCE_ATTRIBUTES`
 |`captal.location=<slug>`, on every location's API, to tell the portals apart.
+
+|`TRACE_PSEUDONYM_KEY`
+|The key sensitive values are pseudonymized under (<<what-a-span-shows>>). Set by no module yet:
+without it, every sensitive value shows as `\***`.
 |===
 
 Everything else is the SDK's default: OTLP over gRPC, `parentbased_always_on`. The standard
 variables (`OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG`) change it without a build.
 
+== OpenObserve
+
+Where `enable_openobserve` is on — `local` alone, for now — `modules/openobserve` runs
+`public.ecr.aws/zinclabs/openobserve:v1.2.0` in Jaeger's place, which then does not run: one
+Fargate task (1024 CPU, 2048 MiB), named `openobserve.<namespace>`, receiving OTLP over gRPC on
+5081 and serving its UI and API on 5080.
+
+* **Storage.** Single node (`ZO_LOCAL_MODE`), its data in a bucket of its own as Parquet
+  (`ZO_LOCAL_MODE_STORAGE=s3`), with the task role's credentials. What it keeps locally lives on
+  EFS at `/data`: the write-ahead log of what has not reached the bucket yet, and the SQLite
+  metadata — users, streams, dashboards and the list of the bucket's files. A task on an empty
+  `/data` finds none of the bucket's data, so the file system is what a replaced task cannot lose.
+  Deploys stop the task before starting the next: SQLite takes one writer.
+* **Retention.** 14 days for every stream (`ZO_COMPACT_DATA_RETENTION_DAYS`), unless a stream's
+  own settings say otherwise. No lifecycle rule on the bucket: OpenObserve deletes what retention
+  expires from the bucket and from its file list together.
+* **Memory.** A quarter of the task's for what has not reached the bucket yet
+  (`ZO_MEM_TABLE_MAX_SIZE`) and 1 GiB of disk cache. Synthetics, profiling and the usage and
+  telemetry reports to OpenObserve are off.
+* **Access.** Ingestion takes basic auth with the root user, `admin@captal.local`, whose password
+  Terraform generates into a secret; the services send it as `OTEL_EXPORTER_OTLP_HEADERS`, from a
+  second secret, through their task definitions. The UI logs in as the same user. Its security
+  group admits OTLP from the ECS tasks group and the relay's, and the UI from the Tailscale proxy's.
+* **Locally.** It reaches LocalStack's S3 as `localhost.localstack.cloud`, which LocalStack's DNS
+  resolves to itself from any task, and LocalStack publishes its ports on the host: the UI is
+  `http://localhost:5080`, with the password in the secret the configuration's
+  `openobserve_root_password_secret_arn` output names. LocalStack's licence has no EFS, so
+  `openobserve_persist_data` is off there and `/data` is the task's own disk: a replaced task
+  starts empty, though the bucket still holds what reached it.
+
 == Jaeger
 
-`modules/jaeger` runs `cr.jaegertracing.io/jaegertracing/jaeger:2.23.0` as one Fargate task
+Where OpenObserve does not run, `modules/jaeger` runs `cr.jaegertracing.io/jaegertracing/jaeger:2.23.0` as one Fargate task
 (512 CPU, 2048 MiB), named `jaeger.<namespace>` (see
 xref:infrastructure.adoc#service-names[Service names]), with its default
 configuration: the traces in memory, up to its `max_traces`, lost when the task is replaced.

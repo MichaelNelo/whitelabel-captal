@@ -307,11 +307,18 @@ Two traits, two lifetimes:
 // core — the generic one, contravariant, with `andThen` sequencing via `*>`
 trait EventHandler[F[_], -E]:
   def handle(events: List[E]): F[Unit]
+  def handles(event: E): Boolean = true
 
 // platform — a handler that must run inside an open transaction
 trait DbEventHandler[-E]:
   def handle(events: List[E], quill: QuillSqlite): Task[Unit]
+  def handles(event: E): Boolean = true
 ----
+
+Both are built from the cases they act on — `cases(pf)`, one event at a time, or
+`collecting(pf)(write)`, all the selected ones at once — so that `handles` knows which events concern
+a handler without running it. See xref:platform.adoc#_the_transactional_chain[The transactional
+chain].
 
 `DbEventHandler` has a `Monoid` instance (`combine` is `a.handle(…) *> b.handle(…)`) and the same `andThen` extension, so the chain is ordered and sequential. `TransactionalEventHandler` adapts the composed `DbEventHandler` to an `EventHandler[Task, Event]` by wrapping it in `quill.transaction`, logging and re-raising on failure — so one handler failing rolls back everything the earlier ones wrote.
 
@@ -328,7 +335,9 @@ val dbHandler = EventLogHandler(ctx)
   .andThen(SessionExpirationHandler())
   .andThen(SurveyProgressHandler())
   .andThen(RecoveryHandler())
-val transactional = TransactionalEventHandler(dbHandler, quill)
+  .andThen(PlaybackHandler())
+val transactional =
+  TransactionalEventHandler(dbHandler, quill).adaptError(PlaybackHandler.stale)
 val unifiAccess = UnifiAccessHandler(
   unifiFor(quill, currentLocation),
   unifiEnabled(quill, currentLocation),
@@ -336,14 +345,14 @@ val unifiAccess = UnifiAccessHandler(
   sessionService,
   unifiClient,
   jobQueue)
-transactional.andThen(PlaybackHandler(quill)).andThen(unifiAccess)
+transactional.andThen(unifiAccess)
 ----
 
 Every `Flow` in the API shares this one `EventHandler[Task, Event]` instance but entering the portal's, which has a chain of its own (<<Entry chain>>).
 
 === Transactional chain
 
-All nine run inside one transaction, in this order. All live in `platform/src/whitelabel/captal/platform/eventhandlers/`.
+All ten run inside one transaction, in this order. All live in `platform/src/whitelabel/captal/platform/eventhandlers/portal/`, but for `EventLogHandler` and `RecoveryHandler`, which the backoffice's chains run too and which sit at `eventhandlers/` itself.
 
 [cols="2,2,3"]
 |===
@@ -384,6 +393,10 @@ All nine run inside one transaction, in this order. All live in `platform/src/wh
 | `RecoveryHandler`
 | `ErrorRecorded`, `FingerprintMissing`, `RecoveryOffered`, `RecoveryShortened`, `RecoveryRedeemed`
 | inserts the client error into `errors` with its fingerprint and verdict, and on `FingerprintMissing` a server error against the session, logged as a warning; sets `available_at` on an offer, `available_at` and the verdict `recurrent` on a shortening, and `redeemed_at` on a redemption. The entry chain runs it too.
+
+| `PlaybackHandler`
+| `PlaybackStarted`, `PlaybackEnded`
+| inserts the `video_playbacks` row, failing the transaction when the file is no longer the video's current one, which `adaptError(PlaybackHandler.stale)` answers as `StaleFile`; sets `ended_at` on an end
 |===
 
 === Entry chain
@@ -419,7 +432,7 @@ All nine run inside one transaction, in this order. All live in `platform/src/wh
 
 === Post-commit chain
 
-Two handlers, outside the transaction. `PlaybackHandler` records playbacks in `video_playbacks` and needs to see its own inserts, which a transaction defers (see xref:platform.adoc[Platform]). `UnifiAccessHandler` calls the controller, and an HTTP failure there must not roll back database writes.
+One handler, outside the transaction: `UnifiAccessHandler` calls the controller, and an HTTP failure there must not roll back database writes.
 
 [cols="2,3"]
 |===
@@ -584,7 +597,3 @@ That gives retry for free:
 A second, independent safety net lives in `GET /api/status`: when the session the cookie names is `Authorized` and `accessExpiresAt` is already past, `EnterPortalCommand` emits `AccessExpired` and answers the welcome. The entry chain's `SessionExpirationHandler` resets the session and `EventLogHandler.forEntry` logs `access.expired`, but `UnifiAccessHandler` is not in that chain — so a reset that happens this way reaches `event_log` and not the controller.
 
 `AccessExpired` is a genuine domain event rather than bookkeeping: it is what sends the guest back through the flow, which is the business model. The reset keeps the `users` row and the `captal_user` cookie, so the next visit skips the questions already answered and asks the next one.
-
-== Open product questions
-
-Product-level opportunities, risks and open questions about this model — the points gathered while it was first designed — are not part of this contract. They live in xref:context/pending.adoc[Pending work], alongside xref:context/decisions.adoc[Decisions] and xref:context/history.adoc[History].

@@ -399,7 +399,7 @@ with `git log --grep`; short hashes are from `9386a44..main` on `feat/mcp-backof
   ** *Not where there is no session.* Health, locales and i18n are not checked: an error recorded
      without a session cannot be left through, and the browser's own report covers them.
   ** *The JVM stands in for the browser.* The decoders run on the JVM in the check and in the
-     suites; where Scala.js differs, the gap stays open (see `pending.adoc`).
+     suites; where Scala.js differs, the gap stays open (see `possible-problems.adoc`).
 * **Video files: one row and one key per file, deleted when no playback of it is open** (V25,
   2026-10-30). A replaced file first overwrote the object under the same key and took the video
   out of rotation while it uploaded. A guest's player fetches a video in ranges for as long as it
@@ -682,7 +682,8 @@ with `git log --grep`; short hashes are from `9386a44..main` on `feat/mcp-backof
    A check before each step against the time the last extension said the lock would last, which
    covered a process frozen past it, went with it, for the simpler race: with one backoffice, a
    frozen process runs no tool that could take the lock meanwhile.
-** *zio-redis 1.2.1, not 1.3.x*: `platform` compiles with Scala 3.8 and 1.3.x was built with 3.9.
+** *zio-redis 1.2.1, not 1.3.x*: `platform` compiled with Scala 3.8 and 1.3.x was built with 3.9.
+   `platform` is on 3.9.0 since (see "The Mill build"); 1.2.1 stays until something needs 1.3.
 ** *One instance by default* (`redis_lock_instances`): a restart, in memory only, frees every lock,
    and each runner holding one ends failed between two steps. Three instances survive one down.
 ** *The migrations' lock moved too* (`captal:migrations`): taken waiting every 2 seconds for up to
@@ -744,8 +745,8 @@ with `git log --grep`; short hashes are from `9386a44..main` on `feat/mcp-backof
   alone — the private half existed and was paid for (~USD 32/month per availability zone) by
   nobody. What's given up: the private subnet as a second isolation layer behind the security
   groups; a rule written with a CIDR source rather than a group source is now exposed the moment
-  it applies. **This decision has not yet been applied to the deployed `dev` environment** — see
-  `pending.adoc` for the resulting plan drift.
+  it applies. The environments there are now, `local` and `prod`, were built on the default VPC;
+  the `dev` that lived in the old one no longer exists.
 * **`mcp/` is grouped by MCP's own protocol vocabulary** (`tools/`, `apps/`, `protocol/`,
   `access/`, `resources/`, `aws/`), not by product domain (`video/`, `survey/`, `location/`),
   because cross-entity reads (`EntityResources`, `Readiness`) would otherwise have to live in five
@@ -771,24 +772,44 @@ rule are in `incidents.adoc`, section "The Mill build".
 * **One `package.mill` per module; `build.mill` keeps only what no single module owns.** It holds
   the `rqlite` image object, the cross-compiled `core-js` and `messages-js` modules, and `ci.run`.
   Each module's file declares its own dependencies, Scala version and tests.
-* **Only `mcp` is on Scala 3.10.0; the rest of the build stays on 3.8.0 (`BaseModule` in
+* **Every module is on Scala 3.10.0 (2026-12-06; `ScalaVersion` in
   `mill-build/src/millbuild/Modules.scala`).** Scala 3 reads TASTy only from the same or an older
-  compiler, so a 3.10 module may depend on 3.8.0 modules but not the reverse. `zio-http-mcp` 0.10.0
-  ships TASTy 28.10, which a 3.9 compiler refuses ("expected stable TASTy from 28.0 to 28.9"); its
-  predecessors needed 3.9.0 (for 0.8.3) and 3.8.4. Moving the whole build to 3.10 was rejected: it
-  breaks Quill (next entry), and `api` writes far more SQL than the backoffice does.
+  compiler. `zio-http-mcp` 0.10.0 ships TASTy 28.10, which a 3.9 compiler refuses ("expected stable
+  TASTy from 28.0 to 28.9"); its predecessors needed 3.9.0 (for 0.8.3) and 3.8.4. Until then only
+  `mcp` and `e2e` were on 3.10, and moving the rest had been rejected because it breaks Quill (the
+  `QuillArrow` entry) and `api` writes far more SQL than the backoffice. It was done once the JVM
+  modules had left 3.8 anyway (next entry): one compiler for the whole build, the Scala.js modules
+  too, with `QuillArrow` moved to `platform` for every module that writes. Scala.js went from 1.20.1
+  to 1.22.0 with it: Scala 3.10's library is built with 1.22, and an older linker refuses its IR
+  ("Failed to deserialize a file compiled with Scala.js 1.22 (supported up to: 1.20)").
+* **The JVM modules moved from 3.8.0 to 3.9.0 for the traces' schemas (2026-12-06).** `platform`
+  derives zio-schema schemas for `core`'s commands and events, and reads the `@sensitive` annotations
+  `core` puts on their fields (`docs/tracing.adoc`). On 3.8.0 and 3.8.4, `DeriveSchema` for a type
+  annotated in another module fails the compiler: `assertion failed: position not set for new
+  sensitive(...)`, with or without arguments to the annotation, since the macro splices the
+  annotation's tree as read from the other module's TASTy. Reproduced in two scala-cli modules; 3.9.0
+  derives it, and in one module 3.8.0 does too. The alternative was deriving the schemas in `core`,
+  which would put zio-schema in it. 3.9 also reports parameters and imports 3.8 left unflagged as
+  unused. The same day the whole build moved on to 3.10 (previous entry).
 * **Quill 4.8.6 on 3.10 needs `QuillArrow`.** Scala 3.10 made `->` an inline extension method, and
   Quill's parser matches the `ArrowAssoc.->` call that no longer appears in the tree, so every
   `update(_.column -> lift(value))` breaks. Quill 4.8.6 is the last release and predates 3.10, so
-  this is permanent. `mcp` compiles because `whitelabel.captal.mcp.QuillArrow` puts the call back.
-  Any module moved to 3.10 hits the same failure. Open gap: `pending.adoc`, "Other modules stay on
-  Scala 3.8.0".
+  this is permanent. `whitelabel.captal.platform.schema.QuillArrow` puts the call back, imported in
+  every file whose Quill mutation names a column; it was `mcp`'s alone while only `mcp` was on 3.10.
+  A `schemaMeta` renaming columns with `->` needs it too, and does not fail without it: Quill drops
+  the mapping, and `schema/users.scala`'s `User` read from a table `user` that does not exist. Only
+  `api.test` caught it (32 tests failing with "no such table: user"), when the build moved to 3.10.
+  Superseded the next day: 4.8.6 was only the last release under `io.getquill`. 4.9.0, built with
+  Scala 3.9 and published under `dev.zio` with its packages unchanged, parses `->` on 3.10 — the
+  updates compile and `users`' mapping holds, read from the queries it logs at compile time — so
+  `QuillArrow` was deleted.
 * **zio-http versions are split by classpath.** `mcp` takes `platform`'s zio-http 3.0.1 up to 3.11.3,
   which `zio-http-mcp` requires; `api` still resolves 3.0.1. `platform`'s `UnifiClient` is the only
   file compiled against zio-http, and the backoffice never loads it because it never authorizes
-  guests. Open gap: `pending.adoc`, "The backoffice cannot talk to UniFi yet".
-* **`mcp` has its own scalafix config** (`mcp/.scalafix.conf`): scalafix refuses `removeUnused` on
-  3.10. `ScalaTests` is its own `ScalafixModule` and does not inherit it, so `mcp.test` sets it too.
+  guests. Open gap: `possible-problems.adoc`, "The backoffice cannot talk to UniFi yet".
+* **`.scalafix.conf` leaves out `RemoveUnused` and `OrganizeImports.removeUnused`**: scalafix refuses
+  both on 3.10, comparing versions as text. `mcp` had a config of its own for it while it was the
+  one module on 3.10; with every module there, the root config is that one.
 * **`izumi-reflect` is forced to 3.0.10 over the 3.0.9 the tree resolves** (`mcp/package.mill`). It is
   on Scala 3.10's pre-upgrade list. Its breakage is invisible at compile time: it supplies `Tag`, so a
   mismatch surfaces as a `ZLayer` that cannot find a service at runtime. The rest of that list is
@@ -892,7 +913,7 @@ rule are in `incidents.adoc`, section "The Mill build".
   sooner at 300 ms. Without priority they also start 167 KB of JavaScript ahead of the brand loader,
   which moved first paint back by 88 ms. With `fetchpriority="low"` first paint is 264 ms against 260
   ms without hints, and the mount stays early. That holds at 10 Mbps and stops holding below about
-  2 Mbps (`pending.adoc`). The walk is transitive, because a chunk importing another chunk would only
+  2 Mbps (`possible-problems.adoc`). The walk is transitive, because a chunk importing another chunk would only
   move the late discovery one level down. Dynamic `import()` is excluded: `localImport` matches only
   quoted specifiers (see the "modulepreload" entry under "Client and bundle").
 * **Local S3 copies run inside LocalStack's container** (`s3Copy`). `aws` is not on the PATH Mill

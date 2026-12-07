@@ -1101,5 +1101,5 @@ JSON the load balancer answers and calls `window.location.replace` on the mainte
 * xref:mcp.adoc[MCP backoffice] — the server half of the MCP-UI apps and of the pause flow.
 * xref:testing.adoc[Test strategy], xref:development.adoc[Local development].
 * xref:context/decisions.adoc[Decisions], xref:context/incidents.adoc[Incidents],
-  xref:context/pending.adoc[Pending work] — why the bundle, the loader and the video view are shaped
+  xref:context/possible-problems.adoc[Possible problems] — why the bundle, the loader and the video view are shaped
   the way they are.

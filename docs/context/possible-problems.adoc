@@ -1,0 +1,111 @@
+= Possible problems
+
+Risks, known limitations and gaps in what the tests check: what could go wrong, or go unnoticed,
+and what settling it would involve. Nothing here is decided; an entry that is moves to
+xref:pending.adoc[Pending work]. Every claim was verified against the configuration or the code at
+the path given.
+
+== Total loss of the rqlite cluster loses up to a minute
+
+`backup_interval` defaults to `1m` (`terraform/modules/rqlite/variables.tf`) and neither `local`
+nor `prod` overrides it, so one minute of writes is the RPO on total cluster loss.
+
+== Destroying an environment does not come clean
+
+Verified in `terraform/`:
+
+* No `force_destroy` on any of the four buckets — `s3-backend/terraform_state`,
+  `rqlite/rqlite_backup`, `cli-releases/releases`, `cloudfront/assets`. A destroy fails on any that
+  holds objects.
+* Three have versioning enabled, so `aws s3 rm --recursive` is not enough: object *versions* and
+  delete markers have to go too, via `list-object-versions` and `delete-objects`.
+* `modules/s3-backend` carries `prevent_destroy = true` on the state bucket. Tofu refuses it, which
+  is correct while that bucket holds the state being used.
+* `modules/ecr` declares no `force_delete`, so a repository holding images fails.
+* Per-location target groups and listener rules are created by `DeployTargets.ensureTargetGroup`
+  with the AWS SDK, not by tofu. They are absent from state and survive a destroy, pointing at an
+  ALB that no longer exists.
+
+`aws_s3_bucket.releases` holds CLI releases — content, not replaceable infrastructure. Anything in
+it that exists nowhere else should be copied out before a destroy.
+
+== ensureTargetGroup never corrects an existing target group
+
+`mcp/src/whitelabel/captal/mcp/aws/Deploy.scala`. `healthCheckPath(slug)` is `/$slug/api/health`
+and is passed only to `createTargetGroup`:
+
+[source,scala]
+----
+find.flatMap:
+  case Some(arn) => ZIO.succeed(arn)   // exists: returned untouched
+  case None      => createTargetGroup(... .healthCheckPath(targets.healthCheckPath(slug)) ...)
+----
+
+Nothing in `mcp/` calls `modifyTargetGroup`. A target group created with a different path keeps it,
+silently. That matters because the portal no longer serves `/api/health` unprefixed — see the slug
+prefix entry in `decisions.adoc` — so a group still probing the unprefixed path marks every task
+unhealthy.
+
+The ALB module's own default target group uses `var.health_check_path`, default `/api/health`, and
+no environment overrides it. Two target groups with two different paths, only one of which the
+server answers.
+
+== The slug prefix has no test coverage
+
+`ApiBase` puts the location slug into each `Endpoint`'s `RoutePattern`. `TestLayers` provides
+`ApiBase.none`, so the suite only ever exercises the unprefixed form. The prefixed form was verified
+by starting the dev server and asking for both paths; nothing in CI would catch a regression.
+
+Covering it means either a suite that builds the routes with a slug-bearing `ApiBase`, or accepting
+that this stays a manual check and saying so where someone will read it.
+
+== The browser's decoders are only checked on the JVM
+
+`WireContractSuite`, `ClientDecodeSuite` and `WireCheck` read responses with the browser's circe
+decoders compiled for the JVM. The browser runs them compiled to JavaScript, and Scala.js differs at
+some edges: `Long`, number formatting, `java.time` through `scala-java-time`. A response that passes
+on the JVM and fails in the browser reaches the guest as a client error report, with its wait.
+
+Covering it means running the contract's values through the decoders on Scala.js: a test module for
+`client`, or for `messages-js`, which needs a JavaScript runtime in the build.
+
+== UnifiClient has no unit test
+
+Its pure parts — `baseUrl` and `extractClientId` — are public and testable, but `platform` has no
+test module, so there is nowhere in the build for such a suite to live. The API's suites stand in
+for it with `TestUnifiClient` (xref:../unifi.adoc[UniFi]).
+
+== First paint on slow links waits on brand-icon.svg
+
+At 1.6 Mbps first paint is 980 ms with or without the preload hints. It tracks `brand-icon.svg`, which
+finishes at 965 ms: the loader has no text, so the first contentful paint is that 730-byte image. It
+needs a round trip of its own and queues behind the bundle on a saturated pipe. It was already 756 ms
+before the hints; they exposed it rather than causing it. The fix makes first paint depend on the
+document alone: the icon inline as a data URI, the loader's rules in a `<style>`, and `styles.css` out
+of the render-blocking path. First paint would then be one round trip, better than it has ever been.
+Not done, because the venue connections are not 1.6 Mbps and at their speeds there is nothing left to
+win. Revisit if the connections change. Measured against the hints in `preloadLinks`
+(`mill-build/src/millbuild/Bundle.scala`); see "Client and bundle" in `decisions.adoc`.
+
+== The change feed drops what rqlite drops, and stalls on a change set too large
+
+The relay publishes to SNS and keeps nothing (xref:relay-sns-sqs-plan.adoc[the relay plan], done),
+which leaves two cases no subscriber hears of. A post rqlite drops after its six minutes of retries —
+the relay down that long, or every publish refused — reaches no queue, and nothing tells the
+subscribers: each finds out only when it next starts and rebuilds. And a change set larger than a
+topic takes (256 KiB) fails its post every time, so the feed stalls until rqlite drops it. Neither has
+been seen: the relay is replaced overlapped, and the tables it publishes hold small rows.
+
+== The Redlock is the simple version
+
+Every lock is in Redis since 2026-11-15, and two things the lock does not do yet are known. An instance
+restarted without persistence is not held back from answering for a lock's time, as Redis asks;
+with the one instance there is, that changes nothing, with three it would. And a runner frozen past
+its lock's time can start its next step before the extension that reports the loss answers.
+
+== The backoffice cannot talk to UniFi yet
+
+`mcp` resolves zio-http 3.11.3, which `zio-http-mcp` requires, while `platform`'s `UnifiClient` is
+compiled against 3.0.1. The backoffice never loads that class today because it never authorizes guests.
+Calling a UniFi controller from it needs the two versions aligned first, or it fails at runtime with a
+`NoSuchMethodError` rather than at compile time. See `decisions.adoc`, "The Mill build".

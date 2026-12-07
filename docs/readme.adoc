@@ -118,7 +118,11 @@ describes, it is architecture; if it stops making sense, it was context.
   the repository.
 
 | xref:context/pending.adoc[Pending work]
-| Known gaps, deferred work, open product questions, and ideas that were measured and dropped.
+| Work that is decided and not done: plans, features and fixes to implement.
+
+| xref:context/possible-problems.adoc[Possible problems]
+| Risks, known limitations and gaps in the tests that nothing has been decided about, and ideas
+  that were measured and dropped.
 
 | xref:context/conventions.adoc[Conventions]
 | Code style, query naming, the comment policy, and the invariants an editor must not break.

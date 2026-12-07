@@ -60,7 +60,7 @@ the `location_id` used by `SessionService` and `LocaleService`.
 |`DB_URL`
 |`database.jdbcUrl`
 |`jdbc:rqlite:http://localhost:4001`
-|Read by `platform/src/whitelabel/captal/platform/RqliteDataSource.scala`, not by `ServerSettings`.
+|Read by `platform/src/whitelabel/captal/platform/schema/RqliteDataSource.scala`, not by `ServerSettings`.
 See xref:database.adoc[Database].
 
 |`REDIS_LOCK_ADDRESSES`
@@ -173,11 +173,16 @@ change through `set_recovery_policy` applies to the next request with no redeplo
 location they use `WaitPolicy.Default`.
 
 `enterPortalFlowLayer` (`Flows.enterPortalFlow`) is built once, yet writes through a chain of its own
-rather than `eventHandlerLayer`'s: entering the portal reads no session from the context, since there
+rather than `eventHandlerLayer`'s: entering the portal needs no session in the context, since there
 may be none yet, and its chain names the session from its events — `DevicePersistenceHandler` →
 `SessionExpirationHandler` → `SessionPersistenceHandler` → `RecoveryHandler` →
-`EventLogHandler.forEntry`, in one transaction, each in a span, with no post-commit handler. See
-xref:platform.adoc[Platform].
+`EventLogHandler.forEntry`, in one transaction, each in a span when an event concerns it, with no
+post-commit handler. See xref:platform.adoc[Platform]. The session the cookie names is in the
+context already — `GET /api/status` publishes it before entering, to record a failure against it —
+and `EntryRepositoriesQuill.find` answers from there rather than read it again.
+
+Every flow is traced (`Traces`): a `flow <Command>` span, a `command <Command>` span inside it
+with the command's fields, and the event handlers' spans. See xref:tracing.adoc[Tracing].
 
 `Phases.scala` is the pipeline expressed as values, and is the only place the order of the guest
 journey is written down:
@@ -556,8 +561,12 @@ answers `StatusResponse(Welcome, locale)`. It is the sole member of `LocaleRoute
 member of `RecoveryRoutes.devRoutes`. `server` raises a defect, which `ApiErrors` records against
 the session and answers with its id, as any defect: the way out it opens is a real server error's.
 `client` fails nothing and answers the session: it is a page's leave to throw an error of its own,
-which only a bundle built for the local stack can (`Faults`, see xref:client.adoc[Client]). Any
-other kind is `InvalidRecoveryRequest`.
+which only a bundle built for the local stack can (`Faults`, see xref:client.adoc[Client]).
+`hold-playback` holds the session's next playback start between its command and its commit, and
+`release-playback` lets it go (`PlaybackHolds`, ahead of the transaction in
+`Flows.eventHandlerLayer`): the window in which a file replaced makes the commit refuse the start,
+which no page reaches by timing. Wherever the dev endpoints are not mounted nothing is ever held.
+Any other kind is `InvalidRecoveryRequest`.
 
 `HttpApp.apiRoutes` appends both `devRoutes` only when `ServerSettings.devEndpoints` is true
 (`server.dev-endpoints`, `SERVER_DEV_ENDPOINTS`). `docker/api.Dockerfile` sets that build arg to
@@ -978,4 +987,5 @@ they would in a request, and executes `ExpireAccessCommand` through the same cha
 * xref:infrastructure.adoc[Infrastructure] — the images, task definitions, the ALB and CDN.
 * xref:development.adoc[Local development] — `mill api.dev`, the rqlite container, dev flags.
 * xref:context/decisions.adoc[Decisions], xref:context/incidents.adoc[Incidents],
-  xref:context/pending.adoc[Pending work] — why the module looks like this.
+  xref:context/pending.adoc[Pending work], xref:context/possible-problems.adoc[Possible problems]
+  — why the module looks like this.

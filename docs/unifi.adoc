@@ -18,11 +18,11 @@ The integration is not a module. Its moving parts are spread across five of them
 |===
 | File | What it is
 
-| `platform/src/whitelabel/captal/platform/UnifiClient.scala`
+| `platform/src/whitelabel/captal/platform/unifi/UnifiClient.scala`
 | The HTTP client. One trait, two operations (`authorizeGuest`, `revokeGuestAccess`), both built
   from the same two-step Integration v1 flow. Also the trust-all/proxy `Client` layer.
 
-| `platform/src/whitelabel/captal/platform/UnifiAccess.scala`
+| `platform/src/whitelabel/captal/platform/unifi/UnifiAccess.scala`
 | The controller access for one access point: `UnifiAccess.of(controller, configured)` takes a
   `UnifiControllerRow`'s host, token, port and site id, and the access duration of the location's
   `LocationAccessPointRow` for it.
@@ -31,7 +31,7 @@ The integration is not a module. Its moving parts are spread across five of them
 | The reads by location id and AP MAC: `unifiEnabled`, the location's switch for an AP, and
   `unifiFor`, which builds an AP's `UnifiAccess` when an event needs it.
 
-| `platform/src/whitelabel/captal/platform/eventhandlers/UnifiAccessHandler.scala`
+| `platform/src/whitelabel/captal/platform/eventhandlers/portal/UnifiAccessHandler.scala`
 | The post-commit event adapter. Resolves the controller of the session's access point on every
   event, maps `AccessGranted` to authorize and `AccessExpired` to revoke, and on a successful
   authorize writes `Phase.Authorized` plus `accessExpiresAt` and enqueues the expiry job.
@@ -462,8 +462,8 @@ controller is removed.
 `active_access_points` holds one row per access point at most: the location that took it, `deploying`
 while the deploy or resume that took it runs, `deployed` once it succeeded. A deploy or a resume
 takes every access point its location is configured with as its run starts, in the transaction that
-writes the run; another location's start through one of them fails on the row's key, whatever the
-timing, and is refused with `AccessPointHeld`. Succeeded, the run holds them; failed, it lets them
+writes the run; another location's start through one of them is refused with `AccessPointHeld`,
+under a lock in Redis that keeps two such changes from both reading the access point free. Succeeded, the run holds them; failed, it lets them
 go; a pause or a destroy lets them go once it succeeds. An access point added to a deployed location
 is taken at once, and one removed from it let go. So a deployed location has taken every access
 point it is configured with, and another is deployed through one only once that one is paused or
@@ -816,4 +816,4 @@ it had a user.
 `UnifiClient` itself has no unit test. Its pure parts — `baseUrl` and `extractClientId` — are
 public and testable, but `platform` has no test module in `build.mill` (`core`, `api` and
 `mcp` do), so there is nowhere in the build for such a suite to live. See
-xref:context/pending.adoc[Pending work] and xref:testing.adoc[Test strategy].
+xref:context/possible-problems.adoc[Possible problems] and xref:testing.adoc[Test strategy].

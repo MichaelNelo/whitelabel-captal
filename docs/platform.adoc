@@ -30,7 +30,7 @@ The dependency set, from `build.mill`:
 
 | `dev.zio::zio` | 2.1.26 | effect type for every signature in the module
 | `dev.zio::zio-http` | 3.0.1 | the HTTP client `UnifiClient` uses
-| `io.getquill::quill-jdbc-zio` | 4.8.6 | compile-time SQL generation and the `ZIO`-native runner
+| `dev.zio::quill-jdbc-zio` | 4.9.0 | compile-time SQL generation and the `ZIO`-native runner; its packages are still `io.getquill`
 | `com.github.geirolz::fly4s` | 1.0.8 | cats-effect wrapper over Flyway, used by `Migrate`
 | `dev.zio::zio-interop-cats` | 23.1.0.3 | lets `Fly4s` run on `Task`
 | `io.rqlite:rqlite-jdbc` | 10.5.2.1 | the JDBC driver that speaks rqlite's HTTP API
@@ -71,8 +71,8 @@ per-field declaration. `Quill.Sqlite` is correct against rqlite because rqlite *
 xref:database.adoc[Database].
 
 The deployables build it as `TracedSqlite` (`schema/TracedSqlite.scala`), a `Quill.Sqlite` that puts
-each statement in a client span, `transaction` around a transaction's; the event handlers are
-wrapped by `TracedEventHandler`, and the UniFi client by `UnifiClient.traced`. See
+each statement in a client span, `transaction` around a transaction's; the flows and their event
+handlers are traced by `traces/Traces`, and the UniFi client by `UnifiClient.traced`. See
 xref:tracing.adoc[Tracing].
 
 The same file holds the SQLite function escapes the generated SQL needs, as `inline def`s returning
@@ -137,9 +137,9 @@ defaulting, naming the column and the V22 rename in the message.
 `TermsTranslationRow`, `LocationRow`, `UnifiControllerRow`, `AccessPointRow`,
 `LocationAccessPointRow`, `ActiveAccessPointRow`, `LocationRecoveryRow`, `EventLogRow`.
 
-`LocationStates` (`platform/LocationStates.scala`) is how `locations.state` writes `core`'s location
-`State`: `created`, `deployed`, `paused`, `destroyed`, with `state_run` the run that left it so.
-`AccessPoints.idOf` (`platform/AccessPoints.scala`) is an access point's id, its MAC as `Mac.show`
+`LocationStates` (`platform/schema/LocationStates.scala`) is how `locations.state` writes `core`'s
+location `State`: `created`, `deployed`, `paused`, `destroyed`, with `state_run` the run that left it
+so. `AccessPoints.idOf` (`platform/schema/AccessPoints.scala`) is an access point's id, its MAC as `Mac.show`
 writes it, and `ActiveAccessPoints` how `active_access_points.state` writes how far the location
 that took it is: `deploying`, `deployed`.
 `record(quill, slug, state, by)` records that the run `by` left the location in `state`, failing
@@ -517,6 +517,11 @@ yet past its `accessExpiresAt`, and the command is a silent no-op.
 — what the events are and who emits them — is xref:event-sourcing.adoc[Event sourcing]; this section
 is the write side.
 
+The handlers are split as `core`'s commands are: `eventhandlers/portal/` holds those of the guest's
+chain, which the API composes, and `eventhandlers/management/` those of the backoffice's. Its root
+holds the machinery both compose with — `DbEventHandler`, `TransactionalEventHandler` — and the two
+handlers both chains run, `EventLogHandler` and `RecoveryHandler`.
+
 === The transactional chain
 
 `DbEventHandler[-E]` is the unit of database work:
@@ -525,10 +530,27 @@ is the write side.
 ----
 trait DbEventHandler[-E]:
   def handle(events: List[E], quill: QuillSqlite): Task[Unit]
+  def handles(event: E): Boolean = true
 ----
 
 It has a `cats.kernel.Monoid` instance whose `combine` sequences two handlers, exposed as an
 `andThen` extension. A chain is therefore just a fold, and the empty handler is a no-op.
+
+`handles` says whether a handler acts on an event without running it, which is how a trace leaves
+out a handler none of the events concern (xref:tracing.adoc[Tracing]). The handlers are made of the
+cases they act on, through one of two factories, so it is never written by hand:
+
+* `DbEventHandler.cases(pf)` — `pf: PartialFunction[E, QuillSqlite => Task[Unit]]`, run on each
+  event it matches in turn (`DevicePersistenceHandler`, `SessionPersistenceHandler`,
+  `RecoveryHandler`).
+* `DbEventHandler.collecting(pf)(write)` — `pf: PartialFunction[E, A]` selects the events and reads
+  what the handler needs of each; `write` gets them all at once, and does not run when there are
+  none. For a handler that writes them in one statement or decides from all of them together
+  (`AnswerPersistenceHandler`, `SessionPhaseHandler`, `UserPersistenceHandler`).
+
+A handler written as a plain `DbEventHandler` acts on every event as far as `handles` can tell: the
+event log, whose `forEntry` and `forOperator` write each one. `core`'s `EventHandler` has the same
+`handles` and the same two factories, for the handlers that run after the commit.
 
 `TransactionalEventHandler(dbHandler, quill)` adapts one `DbEventHandler[Event]` into the `core`
 `EventHandler[Task, Event]` by wrapping it in `quill.transaction`, logging and re-raising on failure
@@ -548,7 +570,8 @@ val dbHandler = EventLogHandler(ctx)
   .andThen(SessionExpirationHandler())
   .andThen(SurveyProgressHandler())
   .andThen(RecoveryHandler())
-TransactionalEventHandler(dbHandler, quill).andThen(PlaybackHandler(quill)).andThen(unifiAccess)
+  .andThen(PlaybackHandler())
+TransactionalEventHandler(dbHandler, quill).adaptError(PlaybackHandler.stale).andThen(unifiAccess)
 ----
 
 Order matters within the chain: `UserPersistenceHandler` resolves the user id and updates the
@@ -653,20 +676,25 @@ location at a time, any number of locations configured with it. Its `handler()` 
 
 * `OperationStarted` of a deploy or a resume deletes the location's own rows — a run left part way
   wrote them — and inserts one per access point the location is configured with, `deploying`, by the
-  run: one `INSERT … SELECT` from `location_access_points`, in the transaction that writes the run.
+  run, in the transaction that writes the run: `location_access_points` is read as the handler runs
+  and the rows are written at the commit.
 * `OperationFailed` deletes the run's `deploying` rows. A run that stops part way keeps them until it
   is finished or the location destroyed, as no other operation goes on that location meanwhile.
 
 The location's transition, as the run succeeds, holds or lets go of them
 (`LocationPersistenceHandler`).
 
-`core` refuses a start through an access point another location took (`AccessPointHeld`), but what
-it read can be a moment old. Two starts that meet are told apart by the table's key: rqlite applies
-the writes one after the other, and the second commit fails. `refusing(accessPoints)` wraps the
-start's transaction and turns that failure into the same `AccessPointHeld`, for each of the
-location's access points another location has taken, read once the commit failed. Any other
-failure, and an interruption, go through as they are. The failure arrives as a defect: Quill commits
-inside `ZIO.succeed` (see xref:database.adoc[Database]).
+`core` refuses a start through an access point another location took (`AccessPointHeld`), and
+`RegisterAccessPointHandler` and `UpdateAccessPointHandler` refuse to give a deployed location one.
+What keeps their reading true until their writing lands is `AccessPointLock`
+(`operations/AccessPointLock.scala`), a lock in Redis held around every flow whose command may take
+an access point — a deploy's or a resume's start, an access point registered or moved — from the
+command's reads to the commit: `Flow.holding(acquire, release)`, a bracket, in `core`. One lock for
+every access point: the changes that take them are an operator's, few and short, and one lock needs
+no order to be taken in. It is taken or refused at once, never waited for: while another change
+holds it, the flow runs nothing and fails with `AccessPointsBusy`. The table's key is the table's
+identity — one location per access point — and coordinates nothing: under the lock it is never
+broken.
 
 === The entry chain
 
@@ -719,13 +747,16 @@ Both branches log and continue on failure. A failed authorize leaves the session
 phase so the finish endpoint can be retried; a failed revoke is already absorbed, because the reset is
 committed either way.
 
-`PlaybackHandler` runs after the commit too, before `UnifiAccessHandler`, for a different reason:
-inside a transaction the rqlite driver defers every write to the commit and reports none of them
-affecting a row, and starting a playback has to know whether its insert found the file still
-current. `PlaybackStarted` runs `VideoFiles.start` and fails the request with `StaleFile` when the
-insert recorded nothing new; `PlaybackEnded` runs `VideoFiles.end`. Neither event is written to
-`event_log` — `video_playbacks` is their record, and a refused start would otherwise be logged as
-having happened.
+`PlaybackHandler` is the transactional chain's last: `PlaybackStarted` runs `VideoFiles.start`,
+`PlaybackEnded` runs `VideoFiles.end`. Neither event is written to `event_log` — `video_playbacks`
+is their record, and a refused start would otherwise be logged as having happened. A start whose
+file was replaced after the command read it fails the commit (<<video-files>>), and
+`adaptError(PlaybackHandler.stale)`, around the transaction, answers that with `StaleFile`: the
+trigger aborts with `VideoFiles.NotCurrent`, its own text, which is the one thing the driver passes
+through of a failed commit, and the event names the rest, so nothing is read. Any other failure goes
+on as it was. `adaptError` (`eventhandlers/adaptError.scala`) is an operator on a `Task` handler:
+over the whole cause, defects as well as errors, since Quill dies on a failed commit, which `core`'s
+handler, generic in its effect, has no word for.
 
 [[video-files]]
 == Video files and playbacks
@@ -737,10 +768,19 @@ becomes current again. A guest's playback of a file is a row of `video_playbacks
 
 Each side decides in one statement, so the order rqlite applies them in is the whole story:
 
-* `start` inserts a playback with `INSERT … SELECT … WHERE` the file is the video's current one;
-  `INSERT OR IGNORE`, because the id is the page's and a repeated start must count once.
+* `start` inserts a playback on the file its URL names, and the trigger
+  `video_playbacks_on_current_file`, `BEFORE INSERT`, aborts it with
+  `RAISE(ABORT, 'video_playbacks: the file is not its video''s current one')` unless that file is the
+  video's current one — and the transaction with it. `ABORT` rather than `FAIL`, which would keep what
+  the statement had already written. The file's id is read first, by its URL, which a file never
+  changes; whether it is current is the trigger's to say, as the insert lands. Quill's
+  `onConflictIgnore(_.id)`, `ON CONFLICT (id) DO NOTHING`, because the id is the page's and a repeated
+  start must count once — not `INSERT OR IGNORE`, which would also skip a row any other constraint
+  refused.
 * `condemn` sets `deleted_at` with an `UPDATE … WHERE` a newer confirmed file exists `AND NOT EXISTS`
-  an open playback.
+  an open playback, Quill's `nonEmpty` and `isEmpty` on the two subqueries. The one comparison a
+  quotation cannot say, a stamp later than another (`Option[String]` has no ordering for Quill to
+  translate), is `laterThan` in `schema`: `sql"$a > $b"`, and nothing else.
 
 Whichever runs second sees the first: a start after the condemn finds the file not current, and a
 condemn after the start finds the playback. Reading first and writing after would leave a window
@@ -861,7 +901,7 @@ Two files in this module talk to the venue's UniFi controller: `UnifiAccess.scal
 `UnifiAccess.of(ap)` takes `host`, `apiToken`, `port` (default 443), `siteId` and
 `defaultDurationMinutes` (default 1440) from an `AccessPointRow`; and
 `UnifiClient.scala`, the zio-http client for the Integration v1 endpoints that authorize and revoke a
-guest client. `eventhandlers/UnifiAccessHandler.scala` is the event adapter described above. Because
+guest client. `eventhandlers/portal/UnifiAccessHandler.scala` is the event adapter described above. Because
 the controllers live on the `access_points` rows and a session records the AP it came through, each
 deployed task reaches the right controller for each guest with no extra configuration, and a venue's
 access points need not share one. The protocol, the request shapes, the TLS handling and the failure

@@ -29,8 +29,11 @@ Read it before changing anything. Most of what is here was expensive to learn.
   built when, what was removed when, and which stale references still survive in the repository.
 
 | xref:pending.adoc[Pending work]
-| You are picking up work, or you are about to "improve" something that was already measured and
-  dropped. Known gaps, deferred work, open product questions, and the ideas that did not pay off.
+| You are picking up work. What is decided and not done: plans, features and fixes to implement.
+
+| xref:possible-problems.adoc[Possible problems]
+| Something may be failing where nothing tests it, or you are about to "improve" something that was
+  already measured and dropped. Risks, known limitations and gaps in the tests, nothing decided.
 
 | xref:conventions.adoc[Conventions]
 | You are writing code or a comment in this repository. Style, query naming, the comment policy,

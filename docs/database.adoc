@@ -17,7 +17,7 @@ view that means:
   in place, so changing one means rebuilding the table. Quill is configured as
   `Quill.Sqlite[SnakeCase]` for exactly this reason.
 * **HTTP, not a socket.** Every statement is an HTTP request. There is no connection pool and no
-  persistent session; `RqliteDataSource` (`platform/src/whitelabel/captal/platform/RqliteDataSource.scala`)
+  persistent session; `RqliteDataSource` (`platform/src/whitelabel/captal/platform/schema/RqliteDataSource.scala`)
   is a bare `javax.sql.DataSource` whose `getConnection()` is `DriverManager.getConnection(url)`. The
   JDBC URL is `jdbc:rqlite:http://<host>:<port>`, supplied as `DB_URL` and read from
   `database.jdbcUrl`.
@@ -45,7 +45,7 @@ view that means:
 | `build.mill`, `object platform` `mvnDeps`
 
 | Quill
-| `io.getquill::quill-jdbc-zio:4.8.6`
+| `dev.zio::quill-jdbc-zio:4.9.0` (its packages are still `io.getquill`)
 | `build.mill`, `object platform` `mvnDeps`
 
 | Flyway wrapper
@@ -67,7 +67,10 @@ code rather than by matching its text.
 
 One database holds the portal's tables and the backoffice's own, laid down by one set of migrations
 in `platform/resources/db/migration`, each versioned by the date and time it was written (see
-<<Migrations>>).
+<<Migrations>>). A migration whose statement holds a `;` — a trigger's `BEGIN … END` — is a class
+in `platform/src/db/migration` instead, which Flyway finds at the same `db/migration` on the
+classpath: the driver cuts a plain statement at every `;` outside quotes and comments, and sends a
+prepared one whole. Its checksum is the statement's CRC32, so it is as frozen as a script.
 
 === Portal tables
 
@@ -139,7 +142,7 @@ in `platform/resources/db/migration`, each versioned by the date and time it was
 | via its video
 
 | `video_playbacks`
-| One guest playing one file: `session_id`, `file_id`, `started_at`, `ended_at` (NULL while open), and `expired` (1 when the backoffice closed it because its page never did). A file with an open playback is never deleted.
+| One guest playing one file: `session_id`, `file_id`, `started_at`, `ended_at` (NULL while open), and `expired` (1 when the backoffice closed it because its page never did). A file with an open playback is never deleted. The trigger `video_playbacks_on_current_file` refuses a playback on any file but its video's current one.
 | via its session
 
 | `video_views`
@@ -163,7 +166,7 @@ in `platform/resources/db/migration`, each versioned by the date and time it was
 | `location_id`
 
 | `active_access_points`
-| The location that took an access point's guests, one per access point at most — its key is `access_point_id` —: `location_id`, `state` (`deploying` while the deploy or resume `run_id` goes, `deployed` once it succeeded) and `since`. Written as that run starts, in the transaction that writes the run, so a second location's start through the same access point fails its commit on the key, whatever the timing; held as the run succeeds, deleted as it fails or as the location is paused or destroyed. A deployed location has taken every access point it is configured with: one added to it is taken at once. See xref:platform.adoc#access-point-taking[Platform].
+| The location that took an access point's guests, one per access point at most — its key is `access_point_id` —: `location_id`, `state` (`deploying` while the deploy or resume `run_id` goes, `deployed` once it succeeded) and `since`. Written as that run starts, in the transaction that writes the run, under the backoffice's lock on taking access points, so a second location's start through the same access point reads it taken; held as the run succeeds, deleted as it fails or as the location is paused or destroyed. A deployed location has taken every access point it is configured with: one added to it is taken at once. See xref:platform.adoc#access-point-taking[Platform].
 | `location_id`
 
 | `location_recovery`
@@ -371,13 +374,17 @@ inside `TransactionalEventHandler` — every command's, the guest's and the back
 none. What a count would catch is checked before, by the command reading what it decides on (the
 slug free, the access point there, the file still awaited), and a statement rqlite refuses fails the
 commit. The driver joins the refusals' texts into one `SQLException` (`Transaction commit failed: …`),
-without their codes, and Quill 4.8.6 commits in the transaction's finalizer inside `ZIO.succeed`, so
-the failure reaches the caller as a defect, not an error. What has to tell one refusal from another
-reads the database again once the commit failed rather than matching the text: the start of a run
-whose access point another location took first is one (xref:platform.adoc#access-point-taking[Platform]).
-A handler that has to know what a write did runs after the commit instead: `PlaybackHandler`
-reads the count of a playback's insert, and `ReplacedFileDeletionHandler` reads a file's mark back
-before deleting its object. In the backoffice, the tokens are the one write outside `core`'s
+without their codes, and Quill commits in the transaction's finalizer and dies on a failed commit, so
+the failure reaches the caller as a defect, not an error. The codes the driver decodes since 10.6 do
+not reach it either: its `commit()` keeps only each refusal's message. So a refusal that has to be
+told from the others is one of our own, in its own words: a trigger aborts a playback whose file was
+replaced before the commit with `VideoFiles.NotCurrent`, which the commit's failure carries and
+`adaptError(PlaybackHandler.stale)` reads (xref:platform.adoc#video-files[Platform]). And what two
+writers could both read before either commits is kept to one at a time by a lock in Redis, not by
+a refusal: a location's start through an access point another took
+(xref:platform.adoc#access-point-taking[Platform]). A handler that has to know what a write did, to act
+outside the database on it, runs after the commit instead: `ReplacedFileDeletionHandler` reads a
+file's mark back before deleting its object. In the backoffice, the tokens are the one write outside `core`'s
 commands, and `Writes` checks them.
 
 The consequence is broader than the helper:
@@ -430,9 +437,9 @@ from the Tailscale subnet router — is `terraform/modules/rqlite/` and is descr
 xref:infrastructure.adoc[Infrastructure].
 
 Recovering from data loss, including how to tell a stale connection from an actual loss, is the
-`recover-data` operational skill (`mcp/resources/skills/recover-data/SKILL.md`). Known weaknesses and
-outstanding work are in xref:context/pending.adoc[Pending work]; past failures are in
-xref:context/incidents.adoc[Incidents].
+`recover-data` operational skill (`mcp/resources/skills/recover-data/SKILL.md`). Known weaknesses are
+in xref:context/possible-problems.adoc[Possible problems], outstanding work in
+xref:context/pending.adoc[Pending work]; past failures are in xref:context/incidents.adoc[Incidents].
 
 == Local development
 
@@ -479,4 +486,5 @@ xref:development.adoc[Local development].
 * xref:development.adoc[Local development] — the Docker containers and the dev tasks
 * xref:testing.adoc[Test strategy] — how the schema is laid down for tests and what pins the driver
 * xref:context/decisions.adoc[Decisions], xref:context/incidents.adoc[Incidents],
-  xref:context/pending.adoc[Pending work] — why the above is as it is
+  xref:context/pending.adoc[Pending work], xref:context/possible-problems.adoc[Possible problems] —
+  why the above is as it is

@@ -487,6 +487,16 @@ the backoffice and the relay get it as `OTEL_EXPORTER_OTLP_ENDPOINT`, and the ba
 every location it deploys. Storage is in memory. See xref:tracing.adoc[Tracing] for what is traced
 and how to reach the UI.
 
+=== OpenObserve
+
+`modules/openobserve`, where `enable_openobserve` is on (`local` alone for now), runs in Jaeger's
+place, which then does not: one Fargate task named `openobserve.<namespace>`, its data in an S3
+bucket of its own, its metadata and write-ahead log on an EFS file system at `/data`, and two
+secrets — the root user's password and the `OTEL_EXPORTER_OTLP_HEADERS` the services read through
+their task definitions, both readable by the execution role every task shares. The root module
+names its endpoint, `http://openobserve.<namespace>:5081`, as it names Jaeger's. See
+xref:tracing.adoc#_openobserve[Tracing].
+
 === Redis for the locks
 
 `modules/redis-lock` runs the Redis instances every lock is taken on: the migrations', which the
@@ -778,7 +788,7 @@ describe.
 
 A target group is created once with `healthCheckPath(slug)` and never corrected afterward — nothing
 in `InfraStore` calls `ModifyTargetGroup`. A group created against an older health-check contract
-keeps that path silently; see xref:context/pending.adoc[Pending work] for exactly this gap against
+keeps that path silently; see xref:context/possible-problems.adoc[Possible problems] for exactly this gap against
 the ALB module's own default target group, which still probes the unprefixed `/api/health` that the
 portal no longer serves.
 
@@ -844,5 +854,6 @@ xref:development.adoc#release[Releasing].
 * xref:unifi.adoc[UniFi integration] — what travels over the Tailscale proxy, and why.
 * xref:api.adoc[Guest API] and xref:client.adoc[Client] — the two things this topology serves.
 * xref:context/decisions.adoc[Decisions], xref:context/incidents.adoc[Incidents],
-  xref:context/pending.adoc[Pending work], xref:context/history.adoc[History] — why this is shaped
+  xref:context/pending.adoc[Pending work], xref:context/possible-problems.adoc[Possible problems],
+  xref:context/history.adoc[History] — why this is shaped
   the way it is, what has already broken, what is not yet settled, and what moved from where.

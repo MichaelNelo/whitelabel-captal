@@ -64,48 +64,50 @@ The repository is built by Mill. The build is a set of modules: one `package.mil
 
 == Modules
 
+Every module compiles with Scala 3.10.0 (`ScalaVersion`, `Modules.scala`).
+
 [cols="1,1,3"]
 |===
-| Module | Scala | Depends on
+| Module | Platform | Depends on
 
 | `core`, `core-js`
-| 3.8.0, JVM and Scala.js
+| JVM and Scala.js
 | Nothing. `core-js` compiles the sources of `core`.
 
 | `messages`, `messages-js`
-| 3.8.0, JVM and Scala.js
+| JVM and Scala.js
 | `core` and `core-js`. `messages-js` compiles the sources of `messages`.
 
 | `telemetry`
-| 3.8.0, JVM
+| JVM
 | Nothing. OpenTelemetry's Java SDK; see xref:tracing.adoc[Tracing].
 
 | `platform`
-| 3.8.0, JVM
+| JVM
 | `core`, `telemetry`.
 
 | `api`
-| 3.8.0, JVM
+| JVM
 | `core`, `messages`, `platform`, `cdc.feed`.
 
 | `client`
-| 3.8.0, Scala.js with ES modules
+| Scala.js with ES modules
 | `core-js`, `messages-js`.
 
 | `mcp`
-| 3.10.0, JVM
+| JVM
 | `core`, `platform`, `cdc.feed`.
 
 | `cdc.feed`
-| 3.8.0, JVM
+| JVM
 | Nothing.
 
 | `cdc`
-| 3.8.0, JVM
+| JVM
 | `telemetry`.
 
 | `e2e`
-| 3.10.0, JVM; not a test module, so `mill __.test` leaves it out
+| JVM; not a test module, so `mill __.test` leaves it out
 | `mcp`, for its tools' request types and its client.
 
 | `rqlite`

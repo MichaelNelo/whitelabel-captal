@@ -8,7 +8,7 @@ capture relay stops keeping change sets: it publishes each one to an SNS topic p
 and every task that reads them has an SQS queue of its own subscribed to the topics it reads. The
 relay becomes stateless, so it deploys overlapped, and the gap of one to two minutes on every relay
 deploy goes away. What the migration did, step by step, is under <<migration>>; what it leaves is in
-`pending.adoc`.
+`possible-problems.adoc`.
 
 == The problem
 
@@ -436,7 +436,7 @@ it now sleeps until the clock has reached the deadline.
 +
 Not done then: `destroy_location` removing what a location's tasks left (done with step 5, below);
 and a change set larger than a topic takes (256 KiB), which fails its post until rqlite drops it,
-holding the feed up meanwhile (still open, in `pending.adoc`).
+holding the feed up meanwhile (still open, in `possible-problems.adoc`).
 . *gRPC is retired*: the relay stops serving it; the `cdc.protocol` module (`ChangeFeedFollower`,
   `cdc.proto`), the buffer, the `Gap`, `CDC_BUFFER`, the gRPC port and its security group rule go.
 . *The relay deploys overlapped*: the container health check, 100/200, the `stopTimeout`. ARM is

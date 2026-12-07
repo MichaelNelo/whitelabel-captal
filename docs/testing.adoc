@@ -114,8 +114,9 @@ made it, and no controller token is; and the rules that read the database — a 
 has, a controller an access point answers to, a deployed location's last access point — refuse
 before anything is written. Its runs' starts and ends go through the handlers that take and let go
 of access points (`AccessPointTaking`, `LocationPersistenceHandler`) with no AWS behind them: two
-locations configured with one access point start their deploys one after the other, and the second
-start is refused on the database's key with `AccessPointHeld`; a failed deploy lets its access
+locations configured with one access point start their deploys one after the other, through `core`'s
+start command, and the second is refused with `AccessPointHeld`; the lock on taking access points
+refuses a change while another holds it, running nothing (`AccessPointsBusy`); a failed deploy lets its access
 points go; a deployed location takes an access point it is configured with at once, and one it is
 moved to in place of another.
 
@@ -381,7 +382,11 @@ the deploy has ended. LocalStack's redirect answers `#{query}` as it is, so the 
 the address the rule sends to, as AWS does. `dispatch.feature` covers an access point with an
 address of its own, one no location has, and one two locations are configured with: the second's
 deploy is refused while the first has it, and goes through once the first is paused, its guests
-then sent to the second's portal. Certificate errors are ignored: the
+then sent to the second's portal. It covers the access points' lock too: a step takes it in the
+Redis LocalStack publishes (`REDIS_LOCK_ADDRESSES`, from the local `redis_lock_port`) as another
+change would, and a deploy meanwhile is refused and starts no run; and two locations configured
+with one access point, deployed at once, end with one deploying and the other refused, by the lock
+or by `core`, whichever it met. Certificate errors are ignored: the
 distribution's name is two levels under the one LocalStack's certificate covers. Starting only
 presses the welcome's button; a scenario says when the guest accepts the terms of service, a step
 of its own that fails when the dialog is not open. A phone the portal knows nothing about is always
@@ -392,7 +397,10 @@ mount the API's dev endpoints (`enable_location_faults`). A step dispatches `cap
 guest's page: `server` has the API fail for real and record it; `client:<tag>` has the page's own
 code throw. The tag is the scenario's own, so an earlier scenario's error, or an earlier run's, is
 never taken for this one's, which would make it recurrent; two guests of one scenario share it
-when the scenario is about recurrence.
+when the scenario is about recurrence. `live_content.feature` holds a playback start through the
+same endpoints, fetched from the guest's page (`hold-playback`, `release-playback`): the file is
+replaced between the start's command and its commit, the commit refuses it, and the page, told the
+file went stale, is given the new one.
 * **Waits** are the location's to set, and the features set them short through
 `set_recovery_policy` so a scenario waits seconds rather than the defaults' minutes: the recovery
 feature a one-minute maximum (five for its recurrence scenario, so the countdown is still running
@@ -460,7 +468,7 @@ its own; see xref:client.adoc[Client].
 and `WireCheck` before each response — runs its decoders on the JVM. They are the same source, but
 Scala.js differs at some edges (`Long`, number formatting, `java.time` through `scala-java-time`),
 and nothing runs the contract's values through the JavaScript build. See
-xref:context/pending.adoc[Pending work].
+xref:context/possible-problems.adoc[Possible problems].
 
 == See also
 
@@ -475,6 +483,6 @@ format `WireContractSuite` pins from both directions.
 runs, and the IAM policy its last test evaluates against.
 * xref:development.adoc[Local development] — running `api.test`/`mcp.test` locally, and the Docker
 containers they depend on.
-* xref:context/pending.adoc[Pending work], xref:context/decisions.adoc[Decisions],
+* xref:context/possible-problems.adoc[Possible problems], xref:context/decisions.adoc[Decisions],
 xref:context/incidents.adoc[Incidents] — the slug-prefix gap, why IAM is enforced in soft mode, and
 what has already broken in this harness.
