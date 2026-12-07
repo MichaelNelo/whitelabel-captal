@@ -296,7 +296,7 @@ object Locations:
   end destroy
 
   /** A location's latest run, or none when it never had one: then nothing of it was deployed. */
-  private def latestRun(slug: String): Option[DeployTools.RunView] =
+  private[e2e] def latestRun(slug: String): Option[DeployTools.RunView] =
     scala
       .util
       .Try(

@@ -1,9 +1,10 @@
 package whitelabel.captal.e2e.steps
 
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.regex.Pattern
 
 import com.microsoft.playwright.options.{AriaRole, WaitForSelectorState}
-import com.microsoft.playwright.{Locator, Page}
+import com.microsoft.playwright.{Locator, Page, Request}
 import io.cucumber.scala.{EN, ScalaDsl}
 import whitelabel.captal.e2e.backoffice.{Backoffice, Locations, Operator}
 import whitelabel.captal.e2e.infrastructure.Stack
@@ -17,6 +18,52 @@ import whitelabel.captal.mcp.tools.{AnswerFormat, I18nTools, RecoveryTools, Surv
   * operator changed is read back through the backoffice, and the files through the assets bucket.
   */
 final class LiveContentSteps extends ScalaDsl with EN:
+
+  /** Whether each guest's page has asked to start a playback since it was held, by name. */
+  private val startAsked = scala.collection.mutable.Map.empty[String, AtomicBoolean]
+
+  /** Through the dev endpoints the local configuration gives every location: the start of the
+    * guest's next playback waits between its command, which reads the file current, and its commit,
+    * until it is let go. Watched for from here on, so the next step can tell it was asked.
+    */
+  When("""{word}'s next playback is held before it is recorded""") { (name: String) =>
+    val page = World.guest(name).page
+    val asked = AtomicBoolean(false)
+    val starts: java.util.function.Consumer[Request] =
+      request =>
+        if request.url.contains("/video/playback/start") then
+          asked.set(true)
+    page.onRequest(starts)
+    startAsked(name) = asked
+    fault(page, "hold-playback")
+  }
+
+  /** Waited for through the page rather than with `Thread.sleep`: Playwright hands this thread the
+    * page's events, the request among them, only while it is inside one of its calls.
+    */
+  When("""{word}'s playback waits to be recorded""") { (name: String) =>
+    val page = World.guest(name).page
+    val asked = startAsked.getOrElse(name, throw AssertionError(s"$name's playback was not held"))
+    val deadline = System.nanoTime + 60_000_000_000L
+    while !asked.get && System.nanoTime < deadline do
+      page.waitForTimeout(250)
+    if !asked.get then
+      throw AssertionError(s"$name's page did not ask to start the playback in a minute")
+  }
+
+  When("""{word}'s held playback goes on""") { (name: String) =>
+    fault(World.guest(name).page, "release-playback")
+  }
+
+  /** The dev endpoints' fault `kind`, asked from the guest's own page, whose session it is for. */
+  private def fault(page: Page, kind: String): Unit =
+    val status = page.evaluate(
+      """kind => fetch('/' + location.pathname.split('/').filter(s => s)[0] + '/api/dev/fault/' + kind,
+        |  { method: 'POST' }).then(answer => answer.status)""".stripMargin,
+      kind
+    )
+    if String.valueOf(status) != "200" then
+      throw AssertionError(s"The portal answered $status to the fault '$kind'")
 
   /** A location of the feature's own, built the first time a scenario names it. */
   private def own(name: String)(content: Locations.Deployed => Any): Locations.Deployed =

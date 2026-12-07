@@ -24,3 +24,19 @@ Feature: The access point sends its guests where its location says
     And the operator deploys "waiter"
     And a phone joins through the access point of "taker"
     Then the load balancer sends it to the portal of "waiter"
+
+  # The backoffice takes access points one change at a time, under a lock in Redis held from the
+  # command reading them free to the commit writing them taken.
+  Scenario: A deploy while another change takes access points is refused, and starts nothing
+    Given a location "held" configured with an access point of its own
+    And another change is taking access points
+    When the operator tries to deploy "held"
+    Then the deploy is refused, since another change is taking access points
+    And "held" has started no run
+    And the other change lets the access points go
+
+  Scenario: Two locations configured with one access point, deployed at once: only one takes it
+    Given a location "first" and a location "second" configured with its access point, neither deployed
+    When the operator deploys "first" and "second" at the same time
+    Then one of them is deploying and the other was refused
+    And once its deploy has run, a phone joining through the access point of "first" is sent to its portal

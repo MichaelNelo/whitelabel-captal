@@ -145,7 +145,10 @@ object `package` extends BaseModule:
           "E2E_KEEP_LOCATIONS" -> keep.value.toString,
           "E2E_LOCALSTACK_CONTAINER" -> localStackContainer,
           "E2E_CLUSTER"       -> outputs("ecs_cluster_name"),
-          "E2E_CDC_SERVICE"   -> outputs("cdc_service_name")
+          "E2E_CDC_SERVICE"   -> outputs("cdc_service_name"),
+          // The Redis the backoffice takes its locks in, as LocalStack publishes it: where a
+          // feature holds the access points' lock as another change would.
+          "REDIS_LOCK_ADDRESSES" -> localRedisAddress(terraformDir(Task.env, moduleDir / os.up))
         ),
         check = false,
         stdout = os.Inherit,

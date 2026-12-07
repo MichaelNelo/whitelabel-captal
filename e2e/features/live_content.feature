@@ -38,6 +38,21 @@ Feature: Changing a deployed location while guests use it
     Then Ben is given the new file of "E2E spot" at "replacement"
     And the old file of "E2E spot" at "replacement" is deleted
 
+  # The window no page reaches by timing: the start's command has read the file current, and the
+  # file is replaced before its commit. The commit refuses the start, the page is told the file went
+  # stale, and asks for the video again.
+  Scenario: A file replaced between a guest's playback being read and recorded: the guest is given the new one
+    Given the operator's own deployed location "racing" with one advertiser video
+    When Ana opens the portal on a new phone
+    And Ana starts
+    And Ana accepts the terms of service
+    And Ana's next playback is held before it is recorded
+    And Ana answers the email question with "ana.race@example.com"
+    And Ana's playback waits to be recorded
+    And the operator replaces the file of the advertiser video "E2E spot" at "racing"
+    And Ana's held playback goes on
+    Then Ana is given the new file of "E2E spot" at "racing"
+
   Scenario: A video the operator takes out of rotation is not shown to the next guest
     Given the operator's own deployed location "rotation" with two advertiser videos
     When the operator takes the advertiser video "E2E spot" out of rotation at "rotation"
