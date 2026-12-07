@@ -64,8 +64,9 @@ import whitelabel.captal.platform.schema.QuillSqlite
 import zio.*
 
 /** The backoffice's queries, built once, as [[ContentFlows]] builds its flows: a tool finds the one
-  * it asks in the environment ([[Adapters.reads]]). Those that read only the database are apart
-  * from those that also read the assets bucket, for a caller with no bucket to give them.
+  * it asks in the environment ([[whitelabel.captal.mcp.tools.Adapters.reads]]). Those that read
+  * only the database are apart from those that also read the assets bucket, for a caller with no
+  * bucket to give them.
   */
 object Queries:
   type ListLocations = Query.Aux[Task, ListLocationsQuery, List[LocationSummary]]

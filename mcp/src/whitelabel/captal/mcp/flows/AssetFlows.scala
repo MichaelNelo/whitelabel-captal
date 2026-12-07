@@ -13,6 +13,8 @@ import whitelabel.captal.platform.eventhandlers.management.AssetPublishingHandle
 import whitelabel.captal.platform.eventhandlers.{EventLogHandler, TransactionalEventHandler}
 import whitelabel.captal.platform.repositories.LocationRepositoryQuill
 import whitelabel.captal.platform.schema.QuillSqlite
+import whitelabel.captal.platform.traces.Traces
+import whitelabel.captal.platform.traces.traceSchemas.given
 import zio.*
 import zio.interop.catz.*
 
@@ -24,23 +26,31 @@ object AssetFlows:
   type ChangeIcon = Flow.Aux[Task, ChangeIconCommand, Unit]
   type All = ChangeStyles & ChangeIcon
 
-  private def published(quill: QuillSqlite, operators: OperatorContext, store: AssetStore) =
-    TransactionalEventHandler(EventLogHandler.forOperator(operators), quill).andThen(
-      AssetPublishingHandler(store))
+  private def published(
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      store: AssetStore,
+      traces: Traces) = TransactionalEventHandler(
+    traces.dbEvents("EventLog")(EventLogHandler.forOperator(operators)),
+    quill).andThen(traces.events("AssetPublishing")(AssetPublishingHandler(store)))
 
   def changeStyles(
       quill: QuillSqlite,
       operators: OperatorContext,
-      store: AssetStore): ChangeStyles = Flow(
+      store: AssetStore,
+      traces: Traces): ChangeStyles = traces(
     ChangeStylesHandler[Task](LocationRepositoryQuill(quill)),
-    published(quill, operators, store))
+    published(quill, operators, store, traces))
 
-  def changeIcon(quill: QuillSqlite, operators: OperatorContext, store: AssetStore): ChangeIcon =
-    Flow(
-      ChangeIconHandler[Task](LocationRepositoryQuill(quill)),
-      published(quill, operators, store))
+  def changeIcon(
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      store: AssetStore,
+      traces: Traces): ChangeIcon = traces(
+    ChangeIconHandler[Task](LocationRepositoryQuill(quill)),
+    published(quill, operators, store, traces))
 
-  private type Needs = QuillSqlite & OperatorContext & AssetStore
+  private type Needs = QuillSqlite & OperatorContext & AssetStore & Traces
 
   val changeStylesLayer: ZLayer[Needs, Nothing, ChangeStyles] = ZLayer.fromFunction(changeStyles)
 
@@ -50,8 +60,9 @@ object AssetFlows:
   def environment(
       quill: QuillSqlite,
       operators: OperatorContext,
-      store: AssetStore): ZEnvironment[All] = ZEnvironment
+      store: AssetStore,
+      traces: Traces): ZEnvironment[All] = ZEnvironment
     .empty
-    .add[ChangeStyles](changeStyles(quill, operators, store))
-    .add[ChangeIcon](changeIcon(quill, operators, store))
+    .add[ChangeStyles](changeStyles(quill, operators, store, traces))
+    .add[ChangeIcon](changeIcon(quill, operators, store, traces))
 end AssetFlows

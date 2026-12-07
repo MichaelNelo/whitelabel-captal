@@ -26,13 +26,24 @@ import software.amazon.awssdk.services.s3.model.{
   NoSuchKeyException,
   PutObjectRequest
 }
-import whitelabel.captal.core.device.Mac
 import whitelabel.captal.core.i18n.{I18n, I18nSchema}
 import whitelabel.captal.core.operation.Step as CoreStep
-import whitelabel.captal.core.{user, video}
 import whitelabel.captal.mcp.access.{Auth, Tokens}
 import whitelabel.captal.mcp.apps.{RunFeed, RunRoutes}
+import whitelabel.captal.core.device.Mac
 import whitelabel.captal.mcp.aws.{DeployTargets, DispatchRules, InfraSteps, InfraStore}
+import whitelabel.captal.platform.locks.Redlock
+import whitelabel.captal.platform.operations.OperationQueue
+import whitelabel.captal.platform.queries.{DispatchRoutes, Playbacks}
+import whitelabel.captal.mcp.flows.{
+  AssetFlows,
+  ContentFlows,
+  LocationFlows,
+  OperationFlows,
+  Queries,
+  VideoFlows
+}
+import whitelabel.captal.mcp.jobs.{OperationRunner, PlaybackExpiry, VideoFileCollector}
 import whitelabel.captal.mcp.resources.Readiness
 import whitelabel.captal.mcp.tools.{
   AdvertiserTools,
@@ -47,22 +58,13 @@ import whitelabel.captal.mcp.tools.{
   TermsTools,
   VideoTools
 }
-import whitelabel.captal.mcp.flows.{
-  AssetFlows,
-  ContentFlows,
-  LocationFlows,
-  OperationFlows,
-  Queries,
-  VideoFlows
-}
-import whitelabel.captal.mcp.jobs.{OperationRunner, PlaybackExpiry, VideoFileCollector}
+import whitelabel.captal.core.{user, video}
 import whitelabel.captal.platform.aws.{Asset, AssetStore}
-import whitelabel.captal.platform.locks.Redlock
-import whitelabel.captal.platform.operations.OperationQueue
-import whitelabel.captal.platform.queries.{DispatchRoutes, Playbacks}
 import whitelabel.captal.platform.schema.core.given
-import whitelabel.captal.platform.schema.given
 import whitelabel.captal.platform.schema.{QuillSqlite, RqliteDataSource}
+import whitelabel.captal.platform.traces.Traces
+import whitelabel.captal.telemetry.{Telemetry, Tracing}
+import whitelabel.captal.platform.schema.given
 import whitelabel.captal.platform.{
   AccessPointRow,
   AdvertiserRow,
@@ -81,7 +83,6 @@ import whitelabel.captal.platform.{
   VideoPlaybackRow,
   VideoStatus
 }
-import whitelabel.captal.telemetry.{Telemetry, Tracing}
 import zio.*
 import zio.http.{Body, Client, Form, FormField, Header, Headers, Request, Status, TestClient, URL}
 import zio.json.ast.Json
@@ -383,13 +384,14 @@ object DeployE2ESpec extends ZIOSpecDefault:
       resource   <- Auth.resourceUri
       env        <- ZIO.environment[QuillSqlite & AssetStore]
       tracing    <- Telemetry.noop.build.map(_.get[Tracing])
+      traces     <- Traces.noop.build.map(_.get[Traces])
       operators  <- Operators.make.build.map(_.get)
       extensions <- CaptalMcp.extensions
       // The runs the operation tools start, taken by a runner as `Main` starts one, under the locks
       // at `REDIS_LOCK_ADDRESSES`.
       queue <- OperationQueue.layer.build.map(_.get)
       locks <- Redlock.layer.build.map(_.get)
-      start = OperationFlows.start(env.get[QuillSqlite], operators, queue, locks)
+      start = OperationFlows.start(env.get[QuillSqlite], operators, queue, locks, traces)
       // The access points' dispatch rules, written on the configuration's HTTP listener as `Main`
       // writes them.
       dispatch <- DispatchRules
@@ -405,7 +407,7 @@ object DeployE2ESpec extends ZIOSpecDefault:
             queue,
             env.get[QuillSqlite],
             InfraSteps(store, env.get[AssetStore]),
-            OperationFlows.complete(env.get[QuillSqlite], operators, locks),
+            OperationFlows.complete(env.get[QuillSqlite], operators, locks, traces),
             operators,
             locks,
             dispatch
@@ -425,10 +427,11 @@ object DeployE2ESpec extends ZIOSpecDefault:
         .statelessRoutes
         .provideEnvironment(
           env.add(tracing).add[Operators](operators).add[OperationFlows.Start](start) ++
-            LocationFlows.environment(env.get[QuillSqlite], operators, dispatch) ++
-            ContentFlows.environment(env.get[QuillSqlite], operators) ++
-            AssetFlows.environment(env.get[QuillSqlite], operators, env.get[AssetStore]) ++
-            VideoFlows.environment(env.get[QuillSqlite], operators, env.get[AssetStore]) ++ queries)
+            LocationFlows.environment(env.get[QuillSqlite], operators, traces, dispatch) ++
+            ContentFlows.environment(env.get[QuillSqlite], operators, traces) ++
+            AssetFlows.environment(env.get[QuillSqlite], operators, env.get[AssetStore], traces) ++
+            VideoFlows.environment(env.get[QuillSqlite], operators, env.get[AssetStore], traces) ++
+            queries)
       _ <- TestClient.addRoutes(routes)
       // The run page's stream, which lives beside the protocol rather than inside it. Read once the
       // run is over, so its first read is its last and the feed has nothing to tell it.
@@ -611,10 +614,11 @@ object DeployE2ESpec extends ZIOSpecDefault:
       quill     <- ZIO.service[QuillSqlite]
       store     <- ZIO.service[AssetStore]
       operators <- Operators.make.build.map(_.get)
+      traces    <- Traces.noop.build.map(_.get)
     yield ZEnvironment[Operators](operators)
       .add[VideoFlows.CollectReplacedFiles](
-        VideoFlows.collectReplacedFiles(quill, operators, store))
-      .add[VideoFlows.ExpirePlayback](VideoFlows.expirePlayback(quill, operators))
+        VideoFlows.collectReplacedFiles(quill, operators, store, traces))
+      .add[VideoFlows.ExpirePlayback](VideoFlows.expirePlayback(quill, operators, traces))
       .add[Queries.OpenPlaybacks](Playbacks.open(quill))
 
   /** Starts the timers as the server does at startup, waits for `abandoned`'s to close it, then

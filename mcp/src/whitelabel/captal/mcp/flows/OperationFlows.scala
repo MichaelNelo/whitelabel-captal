@@ -26,6 +26,8 @@ import whitelabel.captal.platform.repositories.{
   TermsRepositoryQuill
 }
 import whitelabel.captal.platform.schema.QuillSqlite
+import whitelabel.captal.platform.traces.Traces
+import whitelabel.captal.platform.traces.traceSchemas.given
 import zio.*
 import zio.interop.catz.*
 
@@ -45,9 +47,10 @@ object OperationFlows:
       quill: QuillSqlite,
       operators: OperatorContext,
       queue: OperationQueue,
-      locks: DistributedLock): Start =
+      locks: DistributedLock,
+      traces: Traces): Start =
     val locations = LocationRepositoryQuill(quill)
-    Flow(
+    traces(
       StartOperationHandler[Task](
         locations,
         locations,
@@ -57,30 +60,38 @@ object OperationFlows:
         AccessPointTaking
           .refusing(locations)(
             TransactionalEventHandler(
-              RunPersistenceHandler()
-                .andThen(AccessPointTaking.handler())
-                .andThen(EventLogHandler.forOperator(operators)),
-              quill))
-          .andThen(OperationQueueHandler(queue)))
+              traces
+                .dbEvents("RunPersistence")(RunPersistenceHandler())
+                .andThen(traces.dbEvents("AccessPointTaking")(AccessPointTaking.handler()))
+                .andThen(traces.dbEvents("EventLog")(EventLogHandler.forOperator(operators))),
+              quill
+            ))
+          .andThen(traces.events("OperationQueue")(OperationQueueHandler(queue))))
     )
   end start
 
-  def complete(quill: QuillSqlite, operators: OperatorContext, locks: DistributedLock): Complete =
-    Flow(
-      CompleteOperationHandler[Task](RunRepositoryQuill(quill, locks)),
-      TransactionalEventHandler(
-        LocationPersistenceHandler()
-          .andThen(RunPersistenceHandler())
-          .andThen(AccessPointTaking.handler())
-          .andThen(EventLogHandler.forOperator(operators)),
-        quill
-      )
+  def complete(
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      locks: DistributedLock,
+      traces: Traces): Complete = traces(
+    CompleteOperationHandler[Task](RunRepositoryQuill(quill, locks)),
+    TransactionalEventHandler(
+      traces
+        .dbEvents("LocationPersistence")(LocationPersistenceHandler())
+        .andThen(traces.dbEvents("RunPersistence")(RunPersistenceHandler()))
+        .andThen(traces.dbEvents("AccessPointTaking")(AccessPointTaking.handler()))
+        .andThen(traces.dbEvents("EventLog")(EventLogHandler.forOperator(operators))),
+      quill
     )
+  )
 
-  val startLayer
-      : ZLayer[QuillSqlite & OperatorContext & OperationQueue & DistributedLock, Nothing, Start] =
-    ZLayer.fromFunction(start)
+  val startLayer: ZLayer[
+    QuillSqlite & OperatorContext & OperationQueue & DistributedLock & Traces,
+    Nothing,
+    Start] = ZLayer.fromFunction(start)
 
-  val completeLayer: ZLayer[QuillSqlite & OperatorContext & DistributedLock, Nothing, Complete] =
-    ZLayer.fromFunction(complete)
+  val completeLayer
+      : ZLayer[QuillSqlite & OperatorContext & DistributedLock & Traces, Nothing, Complete] = ZLayer
+    .fromFunction(complete)
 end OperationFlows

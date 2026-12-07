@@ -8,38 +8,38 @@ import whitelabel.captal.core.application.commands.management.{
   AnswersKept,
   ChangeRecoveryPolicyCommand,
   ChangeRecoveryPolicyHandler,
+  CreatedSurvey,
   CreateAdvertiserCommand,
   CreateAdvertiserHandler,
   CreateSurveyCommand,
   CreateSurveyHandler,
-  CreatedSurvey,
-  PublishTermsVersionCommand,
-  PublishTermsVersionHandler,
   QuestionActivity,
   QuestionPlaced,
-  ReinstateAdvertiserCommand,
-  ReinstateAdvertiserHandler,
   ReinstateQuestionCommand,
   ReinstateQuestionHandler,
+  ReorderQuestionsCommand,
+  ReorderQuestionsHandler,
+  RetireQuestionCommand,
+  RetireQuestionHandler,
+  UpdateQuestionCommand,
+  UpdateQuestionHandler,
+  PublishTermsVersionCommand,
+  PublishTermsVersionHandler,
+  ReinstateAdvertiserCommand,
+  ReinstateAdvertiserHandler,
   RemoveTermsTranslationCommand,
   RemoveTermsTranslationHandler,
   RemoveTranslationCommand,
   RemoveTranslationHandler,
-  ReorderQuestionsCommand,
-  ReorderQuestionsHandler,
   RetireAdvertiserCommand,
   RetireAdvertiserHandler,
-  RetireQuestionCommand,
-  RetireQuestionHandler,
   SetTermsTranslationCommand,
   SetTermsTranslationHandler,
   SetTranslationsCommand,
   SetTranslationsHandler,
   TranslationRemoval,
   UpdateAdvertiserCommand,
-  UpdateAdvertiserHandler,
-  UpdateQuestionCommand,
-  UpdateQuestionHandler
+  UpdateAdvertiserHandler
 }
 import whitelabel.captal.core.application.{Event, Flow}
 import whitelabel.captal.core.infrastructure.{AdvertiserRepository, SurveyAuthoringRepository}
@@ -66,8 +66,11 @@ import whitelabel.captal.platform.repositories.{
   TranslationRepositoryQuill
 }
 import whitelabel.captal.platform.schema.QuillSqlite
+import whitelabel.captal.platform.traces.Traces
+import whitelabel.captal.platform.traces.traceSchemas.given
 import zio.*
 import zio.interop.catz.*
+import zio.schema.Schema
 
 /** The content's commands as flows, composed once, as [[LocationFlows]] composes the location's:
   * each through the chain that writes what it decided and logs it under the operator a call
@@ -98,96 +101,147 @@ object ContentFlows:
       SetTranslations & RemoveTranslation & CreateAdvertiser & UpdateAdvertiser & RetireAdvertiser &
       ReinstateAdvertiser & Surveys
 
-  /** What `writes` persists, then the event log, in one transaction. */
-  private def logged(quill: QuillSqlite, operators: OperatorContext)(
+  /** What `writes` persists, in a span named `name`, then the event log, in one transaction. */
+  private def logged(quill: QuillSqlite, operators: OperatorContext, traces: Traces)(
+      name: String,
       writes: DbEventHandler[Event]) = TransactionalEventHandler(
-    writes.andThen(EventLogHandler.forOperator(operators)),
+    traces
+      .dbEvents(name)(writes)
+      .andThen(traces.dbEvents("EventLog")(EventLogHandler.forOperator(operators))),
     quill)
 
-  def changeRecoveryPolicy(quill: QuillSqlite, operators: OperatorContext): ChangeRecoveryPolicy =
-    Flow(
-      ChangeRecoveryPolicyHandler[Task](
-        LocationRepositoryQuill(quill),
-        RecoveryPolicyRepositoryQuill(quill)),
-      logged(quill, operators)(RecoveryHandler()))
+  def changeRecoveryPolicy(
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      traces: Traces): ChangeRecoveryPolicy = traces(
+    ChangeRecoveryPolicyHandler[Task](
+      LocationRepositoryQuill(quill),
+      RecoveryPolicyRepositoryQuill(quill)),
+    logged(quill, operators, traces)("Recovery", RecoveryHandler())
+  )
 
-  def publishTermsVersion(quill: QuillSqlite, operators: OperatorContext): PublishTermsVersion =
-    Flow(
-      PublishTermsVersionHandler[Task](
-        TermsRepositoryQuill(quill),
-        TermsRepositoryQuill.texts(quill)),
-      logged(quill, operators)(TermsPersistenceHandler()))
+  def publishTermsVersion(
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      traces: Traces): PublishTermsVersion = traces(
+    PublishTermsVersionHandler[Task](
+      TermsRepositoryQuill(quill),
+      TermsRepositoryQuill.texts(quill)),
+    logged(quill, operators, traces)("TermsPersistence", TermsPersistenceHandler())
+  )
 
-  def setTermsTranslation(quill: QuillSqlite, operators: OperatorContext): SetTermsTranslation =
-    Flow(
-      SetTermsTranslationHandler[Task](TermsRepositoryQuill(quill)),
-      logged(quill, operators)(TermsPersistenceHandler()))
+  def setTermsTranslation(
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      traces: Traces): SetTermsTranslation = traces(
+    SetTermsTranslationHandler[Task](TermsRepositoryQuill(quill)),
+    logged(quill, operators, traces)("TermsPersistence", TermsPersistenceHandler()))
 
   def removeTermsTranslation(
       quill: QuillSqlite,
-      operators: OperatorContext): RemoveTermsTranslation = Flow(
+      operators: OperatorContext,
+      traces: Traces): RemoveTermsTranslation = traces(
     RemoveTermsTranslationHandler[Task](
       TermsRepositoryQuill(quill),
       TermsRepositoryQuill.texts(quill)),
-    logged(quill, operators)(TermsPersistenceHandler())
+    logged(quill, operators, traces)("TermsPersistence", TermsPersistenceHandler())
   )
 
-  def setTranslations(quill: QuillSqlite, operators: OperatorContext): SetTranslations = Flow(
+  def setTranslations(
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      traces: Traces): SetTranslations = traces(
     SetTranslationsHandler[Task](LocationRepositoryQuill(quill), TranslationRepositoryQuill(quill)),
-    logged(quill, operators)(TranslationPersistenceHandler())
+    logged(quill, operators, traces)("TranslationPersistence", TranslationPersistenceHandler())
   )
 
-  def removeTranslation(quill: QuillSqlite, operators: OperatorContext): RemoveTranslation = Flow(
+  def removeTranslation(
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      traces: Traces): RemoveTranslation = traces(
     RemoveTranslationHandler[Task](
       LocationRepositoryQuill(quill),
       TranslationRepositoryQuill(quill)),
-    logged(quill, operators)(TranslationPersistenceHandler())
+    logged(quill, operators, traces)("TranslationPersistence", TranslationPersistenceHandler())
   )
 
   /** An advertiser's command, through the chain that writes advertisers. */
-  private def advertiserFlow[C, R](quill: QuillSqlite, operators: OperatorContext)(
-      handler: AdvertiserRepository[Task] => Handler.Aux[Task, C, R]): Flow.Aux[Task, C, R] = Flow(
-    handler(AdvertiserRepositoryQuill(quill)),
-    logged(quill, operators)(AdvertiserPersistenceHandler()))
+  private def advertiserFlow[C: Schema, R](
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      traces: Traces)(
+      handler: AdvertiserRepository[Task] => Handler.Aux[Task, C, R]): Flow.Aux[Task, C, R] =
+    traces(
+      handler(AdvertiserRepositoryQuill(quill)),
+      logged(quill, operators, traces)("AdvertiserPersistence", AdvertiserPersistenceHandler()))
 
-  def createAdvertiser(quill: QuillSqlite, operators: OperatorContext): CreateAdvertiser =
-    advertiserFlow(quill, operators)(CreateAdvertiserHandler[Task](_))
+  def createAdvertiser(
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      traces: Traces): CreateAdvertiser =
+    advertiserFlow(quill, operators, traces)(CreateAdvertiserHandler[Task](_))
 
-  def updateAdvertiser(quill: QuillSqlite, operators: OperatorContext): UpdateAdvertiser =
-    advertiserFlow(quill, operators)(UpdateAdvertiserHandler[Task](_))
+  def updateAdvertiser(
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      traces: Traces): UpdateAdvertiser =
+    advertiserFlow(quill, operators, traces)(UpdateAdvertiserHandler[Task](_))
 
-  def retireAdvertiser(quill: QuillSqlite, operators: OperatorContext): RetireAdvertiser =
-    advertiserFlow(quill, operators)(RetireAdvertiserHandler[Task](_))
+  def retireAdvertiser(
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      traces: Traces): RetireAdvertiser =
+    advertiserFlow(quill, operators, traces)(RetireAdvertiserHandler[Task](_))
 
-  def reinstateAdvertiser(quill: QuillSqlite, operators: OperatorContext): ReinstateAdvertiser =
-    advertiserFlow(quill, operators)(ReinstateAdvertiserHandler[Task](_))
+  def reinstateAdvertiser(
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      traces: Traces): ReinstateAdvertiser =
+    advertiserFlow(quill, operators, traces)(ReinstateAdvertiserHandler[Task](_))
 
   /** A survey authoring command, through the chain that writes surveys and their questions. */
-  private def surveyFlow[C, R](quill: QuillSqlite, operators: OperatorContext)(
+  private def surveyFlow[C: Schema, R](
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      traces: Traces)(
       handler: SurveyAuthoringRepository[Task] => Handler.Aux[Task, C, R]): Flow.Aux[Task, C, R] =
-    Flow(
+    traces(
       handler(SurveyAuthoringRepositoryQuill(quill)),
-      logged(quill, operators)(SurveyAuthoringPersistenceHandler()))
+      logged(quill, operators, traces)(
+        "SurveyAuthoringPersistence",
+        SurveyAuthoringPersistenceHandler()))
 
-  def createSurvey(quill: QuillSqlite, operators: OperatorContext): CreateSurvey =
-    surveyFlow(quill, operators)(CreateSurveyHandler[Task](_))
+  def createSurvey(quill: QuillSqlite, operators: OperatorContext, traces: Traces): CreateSurvey =
+    surveyFlow(quill, operators, traces)(CreateSurveyHandler[Task](_))
 
-  def addQuestion(quill: QuillSqlite, operators: OperatorContext): AddQuestion =
-    surveyFlow(quill, operators)(AddQuestionHandler[Task](_))
+  def addQuestion(quill: QuillSqlite, operators: OperatorContext, traces: Traces): AddQuestion =
+    surveyFlow(quill, operators, traces)(AddQuestionHandler[Task](_))
 
-  def updateQuestion(quill: QuillSqlite, operators: OperatorContext): UpdateQuestion =
-    surveyFlow(quill, operators)(UpdateQuestionHandler[Task](_))
+  def updateQuestion(
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      traces: Traces): UpdateQuestion =
+    surveyFlow(quill, operators, traces)(UpdateQuestionHandler[Task](_))
 
-  def retireQuestion(quill: QuillSqlite, operators: OperatorContext): RetireQuestion =
-    surveyFlow(quill, operators)(RetireQuestionHandler[Task](_))
+  def retireQuestion(
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      traces: Traces): RetireQuestion =
+    surveyFlow(quill, operators, traces)(RetireQuestionHandler[Task](_))
 
-  def reinstateQuestion(quill: QuillSqlite, operators: OperatorContext): ReinstateQuestion =
-    surveyFlow(quill, operators)(ReinstateQuestionHandler[Task](_))
+  def reinstateQuestion(
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      traces: Traces): ReinstateQuestion =
+    surveyFlow(quill, operators, traces)(ReinstateQuestionHandler[Task](_))
 
-  def reorderQuestions(quill: QuillSqlite, operators: OperatorContext): ReorderQuestions =
-    surveyFlow(quill, operators)(ReorderQuestionsHandler[Task](_))
+  def reorderQuestions(
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      traces: Traces): ReorderQuestions =
+    surveyFlow(quill, operators, traces)(ReorderQuestionsHandler[Task](_))
 
-  private type Needs = QuillSqlite & OperatorContext
+  private type Needs = QuillSqlite & OperatorContext & Traces
 
   val createSurveyLayer: ZLayer[Needs, Nothing, CreateSurvey] = ZLayer.fromFunction(createSurvey)
 
@@ -238,22 +292,25 @@ object ContentFlows:
   /** Every one, for a caller that builds its environment by hand — a test that runs the tools
     * without `Main`'s layers. Added one by one, so each is found by its own type.
     */
-  def environment(quill: QuillSqlite, operators: OperatorContext): ZEnvironment[All] = ZEnvironment
+  def environment(
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      traces: Traces): ZEnvironment[All] = ZEnvironment
     .empty
-    .add[ChangeRecoveryPolicy](changeRecoveryPolicy(quill, operators))
-    .add[PublishTermsVersion](publishTermsVersion(quill, operators))
-    .add[SetTermsTranslation](setTermsTranslation(quill, operators))
-    .add[RemoveTermsTranslation](removeTermsTranslation(quill, operators))
-    .add[SetTranslations](setTranslations(quill, operators))
-    .add[RemoveTranslation](removeTranslation(quill, operators))
-    .add[CreateAdvertiser](createAdvertiser(quill, operators))
-    .add[UpdateAdvertiser](updateAdvertiser(quill, operators))
-    .add[RetireAdvertiser](retireAdvertiser(quill, operators))
-    .add[ReinstateAdvertiser](reinstateAdvertiser(quill, operators))
-    .add[CreateSurvey](createSurvey(quill, operators))
-    .add[AddQuestion](addQuestion(quill, operators))
-    .add[UpdateQuestion](updateQuestion(quill, operators))
-    .add[RetireQuestion](retireQuestion(quill, operators))
-    .add[ReinstateQuestion](reinstateQuestion(quill, operators))
-    .add[ReorderQuestions](reorderQuestions(quill, operators))
+    .add[ChangeRecoveryPolicy](changeRecoveryPolicy(quill, operators, traces))
+    .add[PublishTermsVersion](publishTermsVersion(quill, operators, traces))
+    .add[SetTermsTranslation](setTermsTranslation(quill, operators, traces))
+    .add[RemoveTermsTranslation](removeTermsTranslation(quill, operators, traces))
+    .add[SetTranslations](setTranslations(quill, operators, traces))
+    .add[RemoveTranslation](removeTranslation(quill, operators, traces))
+    .add[CreateAdvertiser](createAdvertiser(quill, operators, traces))
+    .add[UpdateAdvertiser](updateAdvertiser(quill, operators, traces))
+    .add[RetireAdvertiser](retireAdvertiser(quill, operators, traces))
+    .add[ReinstateAdvertiser](reinstateAdvertiser(quill, operators, traces))
+    .add[CreateSurvey](createSurvey(quill, operators, traces))
+    .add[AddQuestion](addQuestion(quill, operators, traces))
+    .add[UpdateQuestion](updateQuestion(quill, operators, traces))
+    .add[RetireQuestion](retireQuestion(quill, operators, traces))
+    .add[ReinstateQuestion](reinstateQuestion(quill, operators, traces))
+    .add[ReorderQuestions](reorderQuestions(quill, operators, traces))
 end ContentFlows

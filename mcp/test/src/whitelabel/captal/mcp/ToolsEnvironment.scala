@@ -4,6 +4,7 @@ import io.getquill.jdbczio.Quill
 import whitelabel.captal.mcp.flows.{ContentFlows, LocationFlows, Queries}
 import whitelabel.captal.platform.OperatorContext as Operators
 import whitelabel.captal.platform.schema.{QuillSqlite, RqliteDataSource}
+import whitelabel.captal.platform.traces.Traces
 import zio.*
 
 /** What the specs that run tools against rqlite provide them. */
@@ -22,7 +23,8 @@ object ToolsEnvironment:
         for
           quill     <- ZIO.service[QuillSqlite]
           operators <- Operators.make.build.map(_.get)
+          traces    <- Traces.noop.build.map(_.get)
         yield ZEnvironment[QuillSqlite, Operators](quill, operators) ++
-          LocationFlows.environment(quill, operators) ++
-          ContentFlows.environment(quill, operators) ++ Queries.database(quill)
+          LocationFlows.environment(quill, operators, traces) ++
+          ContentFlows.environment(quill, operators, traces) ++ Queries.database(quill)
 end ToolsEnvironment

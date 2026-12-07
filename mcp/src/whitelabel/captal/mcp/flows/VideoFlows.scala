@@ -1,7 +1,10 @@
 package whitelabel.captal.mcp.flows
 
-import whitelabel.captal.core.application.Flow
 import whitelabel.captal.core.application.commands.Handler
+import whitelabel.captal.core.application.commands.portal.{
+  ExpirePlaybackCommand,
+  ExpirePlaybackHandler
+}
 import whitelabel.captal.core.application.commands.management.{
   AwaitedFile,
   CollectReplacedFilesCommand,
@@ -23,10 +26,7 @@ import whitelabel.captal.core.application.commands.management.{
   VideoCorrection,
   VideosInRotation
 }
-import whitelabel.captal.core.application.commands.portal.{
-  ExpirePlaybackCommand,
-  ExpirePlaybackHandler
-}
+import whitelabel.captal.core.application.Flow
 import whitelabel.captal.core.infrastructure.VideoAuthoringRepository
 import whitelabel.captal.platform.OperatorContext
 import whitelabel.captal.platform.aws.AssetStore
@@ -44,8 +44,11 @@ import whitelabel.captal.platform.repositories.{
   VideoAuthoringRepositoryQuill
 }
 import whitelabel.captal.platform.schema.QuillSqlite
+import whitelabel.captal.platform.traces.Traces
+import whitelabel.captal.platform.traces.traceSchemas.given
 import zio.*
 import zio.interop.catz.*
+import zio.schema.Schema
 
 /** The videos' commands as flows, composed once: each through the chain that writes the videos and
   * their files — the URL a file is fetched from is the store's — then a registration's survey and
@@ -69,48 +72,71 @@ object VideoFlows:
     RegisterVideo & ConfirmVideoFile & StartFileReplacement & UpdateVideo & RetireVideo &
       ReinstateVideo & Upkeep
 
-  private def written(quill: QuillSqlite, operators: OperatorContext, store: AssetStore) =
-    TransactionalEventHandler(
-      VideoPersistenceHandler(store)
-        .andThen(SurveyAuthoringPersistenceHandler())
-        .andThen(EventLogHandler.forOperator(operators)),
-      quill)
+  private def written(
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      store: AssetStore,
+      traces: Traces) = TransactionalEventHandler(
+    traces
+      .dbEvents("VideoPersistence")(VideoPersistenceHandler(store))
+      .andThen(traces.dbEvents("SurveyAuthoringPersistence")(SurveyAuthoringPersistenceHandler()))
+      .andThen(traces.dbEvents("EventLog")(EventLogHandler.forOperator(operators))),
+    quill
+  )
 
   def registerVideo(
       quill: QuillSqlite,
       operators: OperatorContext,
-      store: AssetStore): RegisterVideo = Flow(
+      store: AssetStore,
+      traces: Traces): RegisterVideo = traces(
     RegisterVideoHandler[Task](LocationRepositoryQuill(quill), AdvertiserRepositoryQuill(quill)),
-    written(quill, operators, store))
+    written(quill, operators, store, traces))
 
   /** A command on an existing video, through the same chain. */
-  private def videoFlow[C, R](quill: QuillSqlite, operators: OperatorContext, store: AssetStore)(
+  private def videoFlow[C: Schema, R](
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      store: AssetStore,
+      traces: Traces)(
       handler: VideoAuthoringRepository[Task] => Handler.Aux[Task, C, R]): Flow.Aux[Task, C, R] =
-    Flow(handler(VideoAuthoringRepositoryQuill(quill, store)), written(quill, operators, store))
+    traces(
+      handler(VideoAuthoringRepositoryQuill(quill, store)),
+      written(quill, operators, store, traces))
 
   def confirmVideoFile(
       quill: QuillSqlite,
       operators: OperatorContext,
-      store: AssetStore): ConfirmVideoFile =
-    videoFlow(quill, operators, store)(ConfirmVideoFileHandler[Task](_))
+      store: AssetStore,
+      traces: Traces): ConfirmVideoFile =
+    videoFlow(quill, operators, store, traces)(ConfirmVideoFileHandler[Task](_))
 
   def startFileReplacement(
       quill: QuillSqlite,
       operators: OperatorContext,
-      store: AssetStore): StartFileReplacement =
-    videoFlow(quill, operators, store)(StartFileReplacementHandler[Task](_))
+      store: AssetStore,
+      traces: Traces): StartFileReplacement =
+    videoFlow(quill, operators, store, traces)(StartFileReplacementHandler[Task](_))
 
-  def updateVideo(quill: QuillSqlite, operators: OperatorContext, store: AssetStore): UpdateVideo =
-    videoFlow(quill, operators, store)(UpdateVideoHandler[Task](_))
+  def updateVideo(
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      store: AssetStore,
+      traces: Traces): UpdateVideo =
+    videoFlow(quill, operators, store, traces)(UpdateVideoHandler[Task](_))
 
-  def retireVideo(quill: QuillSqlite, operators: OperatorContext, store: AssetStore): RetireVideo =
-    videoFlow(quill, operators, store)(RetireVideoHandler[Task](_))
+  def retireVideo(
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      store: AssetStore,
+      traces: Traces): RetireVideo =
+    videoFlow(quill, operators, store, traces)(RetireVideoHandler[Task](_))
 
   def reinstateVideo(
       quill: QuillSqlite,
       operators: OperatorContext,
-      store: AssetStore): ReinstateVideo =
-    videoFlow(quill, operators, store)(ReinstateVideoHandler[Task](_))
+      store: AssetStore,
+      traces: Traces): ReinstateVideo =
+    videoFlow(quill, operators, store, traces)(ReinstateVideoHandler[Task](_))
 
   /** A pass deleting the files nobody plays: marked deleted in the transaction, their objects gone
     * after the commit.
@@ -118,21 +144,30 @@ object VideoFlows:
   def collectReplacedFiles(
       quill: QuillSqlite,
       operators: OperatorContext,
-      store: AssetStore): CollectReplacedFiles = Flow(
+      store: AssetStore,
+      traces: Traces): CollectReplacedFiles = traces(
     CollectReplacedFilesHandler[Task](VideoAuthoringRepositoryQuill(quill, store)),
     TransactionalEventHandler(
-      VideoPersistenceHandler(store).andThen(EventLogHandler.forOperator(operators)),
-      quill).andThen(ReplacedFileDeletionHandler(quill, store))
+      traces
+        .dbEvents("VideoPersistence")(VideoPersistenceHandler(store))
+        .andThen(traces.dbEvents("EventLog")(EventLogHandler.forOperator(operators))),
+      quill
+    ).andThen(traces.events("ReplacedFileDeletion")(ReplacedFileDeletionHandler(quill, store)))
   )
 
-  def expirePlayback(quill: QuillSqlite, operators: OperatorContext): ExpirePlayback = Flow(
+  def expirePlayback(
+      quill: QuillSqlite,
+      operators: OperatorContext,
+      traces: Traces): ExpirePlayback = traces(
     ExpirePlaybackHandler[Task](PlaybackRepositoryQuill(quill)),
     TransactionalEventHandler(
-      PlaybackExpiryHandler().andThen(EventLogHandler.forOperator(operators)),
+      traces
+        .dbEvents("PlaybackExpiry")(PlaybackExpiryHandler())
+        .andThen(traces.dbEvents("EventLog")(EventLogHandler.forOperator(operators))),
       quill)
   )
 
-  private type Needs = QuillSqlite & OperatorContext & AssetStore
+  private type Needs = QuillSqlite & OperatorContext & AssetStore & Traces
 
   val registerVideoLayer: ZLayer[Needs, Nothing, RegisterVideo] = ZLayer.fromFunction(registerVideo)
 
@@ -152,21 +187,22 @@ object VideoFlows:
   val collectReplacedFilesLayer: ZLayer[Needs, Nothing, CollectReplacedFiles] = ZLayer.fromFunction(
     collectReplacedFiles)
 
-  val expirePlaybackLayer: ZLayer[QuillSqlite & OperatorContext, Nothing, ExpirePlayback] = ZLayer
-    .fromFunction(expirePlayback)
+  val expirePlaybackLayer: ZLayer[QuillSqlite & OperatorContext & Traces, Nothing, ExpirePlayback] =
+    ZLayer.fromFunction(expirePlayback)
 
   /** Every one, for a caller that builds its environment by hand. */
   def environment(
       quill: QuillSqlite,
       operators: OperatorContext,
-      store: AssetStore): ZEnvironment[All] = ZEnvironment
+      store: AssetStore,
+      traces: Traces): ZEnvironment[All] = ZEnvironment
     .empty
-    .add[RegisterVideo](registerVideo(quill, operators, store))
-    .add[ConfirmVideoFile](confirmVideoFile(quill, operators, store))
-    .add[StartFileReplacement](startFileReplacement(quill, operators, store))
-    .add[UpdateVideo](updateVideo(quill, operators, store))
-    .add[RetireVideo](retireVideo(quill, operators, store))
-    .add[ReinstateVideo](reinstateVideo(quill, operators, store))
-    .add[CollectReplacedFiles](collectReplacedFiles(quill, operators, store))
-    .add[ExpirePlayback](expirePlayback(quill, operators))
+    .add[RegisterVideo](registerVideo(quill, operators, store, traces))
+    .add[ConfirmVideoFile](confirmVideoFile(quill, operators, store, traces))
+    .add[StartFileReplacement](startFileReplacement(quill, operators, store, traces))
+    .add[UpdateVideo](updateVideo(quill, operators, store, traces))
+    .add[RetireVideo](retireVideo(quill, operators, store, traces))
+    .add[ReinstateVideo](reinstateVideo(quill, operators, store, traces))
+    .add[CollectReplacedFiles](collectReplacedFiles(quill, operators, store, traces))
+    .add[ExpirePlayback](expirePlayback(quill, operators, traces))
 end VideoFlows

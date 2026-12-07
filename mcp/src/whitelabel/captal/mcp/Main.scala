@@ -2,11 +2,20 @@ package whitelabel.captal.mcp
 
 import io.opentelemetry.api.trace.SpanKind
 import whitelabel.captal.cdc.feed.ChangeFeedQueue
-import whitelabel.captal.core.application.queries.management.DispatchQuery
 import whitelabel.captal.mcp.access.{Auth, OauthMetadata, Tokens}
 import whitelabel.captal.mcp.apps.{RunFeed, RunRoutes, ScriptDelivery, UiRoutes}
+import whitelabel.captal.core.application.queries.management.DispatchQuery
 import whitelabel.captal.mcp.aws.{DeployTargets, DispatchRules, InfraSteps, InfraStore}
 import whitelabel.captal.mcp.protocol.{Skills, SkillsExtension}
+import whitelabel.captal.mcp.flows.{
+  AssetFlows,
+  ContentFlows,
+  LocationFlows,
+  OperationFlows,
+  Queries,
+  VideoFlows
+}
+import whitelabel.captal.mcp.jobs.{OperationRunner, VideoFileCollector}
 import whitelabel.captal.mcp.resources.Readiness
 import whitelabel.captal.mcp.tools.{
   AdvertiserTools,
@@ -23,23 +32,16 @@ import whitelabel.captal.mcp.tools.{
   UnifiTools,
   VideoTools
 }
-import whitelabel.captal.mcp.flows.{
-  AssetFlows,
-  ContentFlows,
-  LocationFlows,
-  OperationFlows,
-  Queries,
-  VideoFlows
-}
-import whitelabel.captal.mcp.jobs.{OperationRunner, VideoFileCollector}
 import whitelabel.captal.platform.OperatorContext
 import whitelabel.captal.platform.aws.AssetStore
 import whitelabel.captal.platform.locks.{DistributedLock, Redlock}
 import whitelabel.captal.platform.operations.OperationQueue
 import whitelabel.captal.platform.schema.{QuillSqlite, RqliteDataSource, TracedSqlite}
-import whitelabel.captal.telemetry.{Telemetry, Tracing}
+import whitelabel.captal.platform.traces.Traces
+import whitelabel.captal.telemetry.Telemetry
 import zio.*
 import zio.http.{Handler, Method, Middleware, Request, Response, Routes, Server, handler}
+import whitelabel.captal.telemetry.Tracing
 
 /** Entry point for the backoffice MCP server.
   *
@@ -279,6 +281,7 @@ object Main extends ZIOAppDefault:
     DeployTargets.layer,
     InfraStore.layer,
     Telemetry.layer("captal-mcp"),
+    Traces.layer,
     TracedSqlite.layer,
     // The queries, built once.
     Queries.layer,
