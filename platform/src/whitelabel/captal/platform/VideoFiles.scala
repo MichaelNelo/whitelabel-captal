@@ -5,7 +5,7 @@ import java.time.{Instant, ZoneOffset}
 
 import io.getquill.*
 import whitelabel.captal.core.{user, video}
-import whitelabel.captal.platform.schema.QuillSqlite
+import whitelabel.captal.platform.schema.{QuillSqlite, laterThan}
 import whitelabel.captal.platform.schema.core.given
 import whitelabel.captal.platform.schema.given
 import zio.*
@@ -108,16 +108,13 @@ object VideoFiles:
     */
   def condemn(quill: QuillSqlite, fileId: String, at: Instant): Task[Boolean] =
     import quill.*
-    val deletedAt = stamp(at)
     run(
-      quote(
-        sql"""UPDATE video_files SET deleted_at = ${lift(deletedAt)}
-              WHERE id = ${lift(fileId)} AND deleted_at IS NULL AND confirmed_at IS NOT NULL
-                AND EXISTS (
-                  SELECT 1 FROM video_files n
-                  WHERE n.video_id = video_files.video_id AND n.confirmed_at > video_files.confirmed_at)
-                AND NOT EXISTS (
-                  SELECT 1 FROM video_playbacks p
-                  WHERE p.file_id = video_files.id AND p.ended_at IS NULL)""".as[Update[
-          VideoFileRow]])).map(_ > 0)
+      query[VideoFileRow]
+        .filter(f =>
+          f.id == lift(fileId) && f.deletedAt.isEmpty && f.confirmedAt.isDefined &&
+            query[VideoFileRow]
+              .filter(n => n.videoId == f.videoId && laterThan(n.confirmedAt, f.confirmedAt))
+              .nonEmpty &&
+            query[VideoPlaybackRow].filter(p => p.fileId == f.id && p.endedAt.isEmpty).isEmpty)
+        .update(_.deletedAt -> lift(Option(stamp(at))))).map(_ > 0)
 end VideoFiles

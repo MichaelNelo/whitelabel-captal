@@ -24,6 +24,12 @@ package object schema:
   inline def castAsRealOpt(inline x: Option[Int]): Quoted[Double] = sql"CAST(($x) AS REAL)".as[
     Double]
 
+  /** `a > b` between two stamps stored as text (`VideoFiles.stamp`), which a quotation cannot say:
+    * Scala has no ordering of `Option[String]` for Quill to translate.
+    */
+  inline def laterThan(inline a: Option[String], inline b: Option[String]): Quoted[Boolean] =
+    sql"$a > $b".as[Boolean]
+
   inline def datetimeMinusSeconds(inline seconds: Int): Quoted[String] =
     sql"datetime('now', '-' || $seconds || ' seconds')".as[String]
 
