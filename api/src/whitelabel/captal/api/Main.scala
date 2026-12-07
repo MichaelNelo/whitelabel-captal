@@ -10,7 +10,7 @@ import whitelabel.captal.api.routes.{
   VideoRoutes
 }
 import whitelabel.captal.api.session.SessionCookieConfig
-import whitelabel.captal.platform.Migrate
+import whitelabel.captal.platform.schema.Migrate
 import whitelabel.captal.platform.session.JobRunner
 import zio.*
 import zio.http.Server

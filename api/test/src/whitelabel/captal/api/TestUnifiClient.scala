@@ -1,7 +1,7 @@
 package whitelabel.captal.api
 
 import whitelabel.captal.core.device.Mac
-import whitelabel.captal.platform.{UnifiAccess, UnifiClient}
+import whitelabel.captal.platform.unifi.{UnifiAccess, UnifiClient}
 import zio.*
 
 /** Test stub for [[UnifiClient]]: records calls instead of reaching the network, so the tests

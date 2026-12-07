@@ -6,11 +6,11 @@ import whitelabel.captal.platform.{
   AccessPointRow,
   LocationAccessPointRow,
   LocationRow,
-  UnifiAccess,
   UnifiControllerRow
 }
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.schema.given
+import whitelabel.captal.platform.unifi.UnifiAccess
 import zio.*
 
 trait LocationService:

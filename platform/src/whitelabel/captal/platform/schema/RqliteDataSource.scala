@@ -1,4 +1,4 @@
-package whitelabel.captal.platform
+package whitelabel.captal.platform.schema
 
 import javax.sql.DataSource
 

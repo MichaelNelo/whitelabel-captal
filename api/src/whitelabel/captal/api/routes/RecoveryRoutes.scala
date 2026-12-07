@@ -1,15 +1,15 @@
 package whitelabel.captal.api.routes
 
+import java.time.Instant
+
+import whitelabel.captal.api.WireCheck.implementReadable
 import whitelabel.captal.api.session.SessionCookieConfig
 import whitelabel.captal.api.wire.given
-import whitelabel.captal.api.WireCheck.implementReadable
 import whitelabel.captal.api.{ApiBase, ApiErrors, RecoveryFeed, SessionEndpoint, WireCheck}
 import whitelabel.captal.core.application.Flow
 import whitelabel.captal.core.application.commands.portal.*
-import whitelabel.captal.core.recovery.{ClientReport, ErrorId, Frame}
-import java.time.Instant
-
 import whitelabel.captal.core.infrastructure.SessionData
+import whitelabel.captal.core.recovery.{ClientReport, ErrorId, Frame}
 import whitelabel.captal.messages.{
   ApiError,
   ClientErrorReport,
@@ -21,9 +21,9 @@ import whitelabel.captal.messages.{
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.session.{SessionContext, SessionService}
 import zio.*
+import zio.http.*
 import zio.http.codec.{HeaderCodec, PathCodec}
 import zio.http.endpoint.Endpoint
-import zio.http.*
 import zio.stream.ZStream
 
 object RecoveryRoutes:

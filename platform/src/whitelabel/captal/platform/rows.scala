@@ -3,6 +3,7 @@ package whitelabel.captal.platform
 import whitelabel.captal.core.application.Phase
 import whitelabel.captal.core.device.Mac
 import whitelabel.captal.core.{survey, user, video}
+import whitelabel.captal.platform.schema.LocationStates
 
 final case class UserRow(
     id: user.Id,

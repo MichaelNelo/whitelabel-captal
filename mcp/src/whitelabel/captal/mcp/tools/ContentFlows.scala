@@ -8,52 +8,54 @@ import whitelabel.captal.core.application.commands.management.{
   AnswersKept,
   ChangeRecoveryPolicyCommand,
   ChangeRecoveryPolicyHandler,
-  CreatedSurvey,
   CreateAdvertiserCommand,
   CreateAdvertiserHandler,
   CreateSurveyCommand,
   CreateSurveyHandler,
-  QuestionActivity,
-  QuestionPlaced,
-  ReinstateQuestionCommand,
-  ReinstateQuestionHandler,
-  ReorderQuestionsCommand,
-  ReorderQuestionsHandler,
-  RetireQuestionCommand,
-  RetireQuestionHandler,
-  UpdateQuestionCommand,
-  UpdateQuestionHandler,
+  CreatedSurvey,
   PublishTermsVersionCommand,
   PublishTermsVersionHandler,
+  QuestionActivity,
+  QuestionPlaced,
   ReinstateAdvertiserCommand,
   ReinstateAdvertiserHandler,
+  ReinstateQuestionCommand,
+  ReinstateQuestionHandler,
   RemoveTermsTranslationCommand,
   RemoveTermsTranslationHandler,
   RemoveTranslationCommand,
   RemoveTranslationHandler,
+  ReorderQuestionsCommand,
+  ReorderQuestionsHandler,
   RetireAdvertiserCommand,
   RetireAdvertiserHandler,
+  RetireQuestionCommand,
+  RetireQuestionHandler,
   SetTermsTranslationCommand,
   SetTermsTranslationHandler,
   SetTranslationsCommand,
   SetTranslationsHandler,
   TranslationRemoval,
   UpdateAdvertiserCommand,
-  UpdateAdvertiserHandler
+  UpdateAdvertiserHandler,
+  UpdateQuestionCommand,
+  UpdateQuestionHandler
 }
 import whitelabel.captal.core.application.{Event, Flow}
 import whitelabel.captal.core.infrastructure.{AdvertiserRepository, SurveyAuthoringRepository}
 import whitelabel.captal.core.recovery.PolicyOverrides
 import whitelabel.captal.platform.OperatorContext
-import whitelabel.captal.platform.eventhandlers.{
+import whitelabel.captal.platform.eventhandlers.management.{
   AdvertiserPersistenceHandler,
+  SurveyAuthoringPersistenceHandler,
+  TermsPersistenceHandler,
+  TranslationPersistenceHandler
+}
+import whitelabel.captal.platform.eventhandlers.{
   DbEventHandler,
   EventLogHandler,
   RecoveryHandler,
-  SurveyAuthoringPersistenceHandler,
-  TermsPersistenceHandler,
-  TransactionalEventHandler,
-  TranslationPersistenceHandler
+  TransactionalEventHandler
 }
 import whitelabel.captal.platform.repositories.{
   AdvertiserRepositoryQuill,

@@ -2,8 +2,8 @@ package whitelabel.captal.mcp
 
 import io.getquill.jdbczio.Quill
 import whitelabel.captal.mcp.tools.{ContentFlows, LocationFlows, Queries}
-import whitelabel.captal.platform.schema.QuillSqlite
-import whitelabel.captal.platform.{OperatorContext as Operators, RqliteDataSource}
+import whitelabel.captal.platform.OperatorContext as Operators
+import whitelabel.captal.platform.schema.{QuillSqlite, RqliteDataSource}
 import zio.*
 
 /** What the specs that run tools against rqlite provide them. */

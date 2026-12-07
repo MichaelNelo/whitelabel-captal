@@ -9,8 +9,8 @@ import whitelabel.captal.core.device.Mac
 import whitelabel.captal.core.survey.question.TextRule
 import whitelabel.captal.core.{survey, user, video}
 import whitelabel.captal.platform.*
-import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.schema.core.given
+import whitelabel.captal.platform.schema.{LocationStates, Migrate, QuillSqlite}
 import whitelabel.captal.platform.schema.given
 import whitelabel.captal.platform.session.SessionService
 import whitelabel.captal.platform.surveySchemas.given

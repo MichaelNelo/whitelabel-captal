@@ -3,7 +3,8 @@ package whitelabel.captal.mcp
 import whitelabel.captal.core.application.queries.management.ReadinessStep
 import whitelabel.captal.mcp.resources.Readiness
 import whitelabel.captal.mcp.tools.Prompts
-import whitelabel.captal.platform.{LocationAccessPointRow, UnifiAccess, UnifiControllerRow}
+import whitelabel.captal.platform.unifi.UnifiAccess
+import whitelabel.captal.platform.{LocationAccessPointRow, UnifiControllerRow}
 import zio.test.*
 
 /** How the readiness record reads to the operator: the onboarding prompt that renders it. Which

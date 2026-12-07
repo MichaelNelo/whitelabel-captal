@@ -20,14 +20,13 @@ import whitelabel.captal.core.location.{
   State
 }
 import whitelabel.captal.core.operation.RunId
-import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.schema.given
+import whitelabel.captal.platform.schema.{LocationStates, QuillSqlite}
 import whitelabel.captal.platform.{
   AccessPointRow,
   ActiveAccessPointRow,
   LocationAccessPointRow,
   LocationRow,
-  LocationStates,
   UnifiControllerRow
 }
 import zio.*

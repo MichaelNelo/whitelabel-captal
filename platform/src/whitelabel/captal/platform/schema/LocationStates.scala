@@ -1,4 +1,4 @@
-package whitelabel.captal.platform
+package whitelabel.captal.platform.schema
 
 /** How `locations.state` writes a location's state, [[whitelabel.captal.core.location.State]]. */
 object LocationStates:

@@ -1,5 +1,6 @@
 package whitelabel.captal.mcp.tools
 
+import whitelabel.captal.core.application.Flow
 import whitelabel.captal.core.application.commands.Handler
 import whitelabel.captal.core.application.commands.management.{
   CreateLocationCommand,
@@ -17,18 +18,14 @@ import whitelabel.captal.core.application.commands.management.{
   UpdateControllerCommand,
   UpdateControllerHandler
 }
-import whitelabel.captal.core.application.Flow
 import whitelabel.captal.core.application.queries.management.DispatchQuery
 import whitelabel.captal.core.device.Mac
 import whitelabel.captal.core.infrastructure.{AccessPointRepository, LocationRepository}
 import whitelabel.captal.core.location.{AccessPoint, Controller, Location, State}
 import whitelabel.captal.mcp.aws.DispatchRules
 import whitelabel.captal.platform.OperatorContext
-import whitelabel.captal.platform.eventhandlers.{
-  EventLogHandler,
-  LocationPersistenceHandler,
-  TransactionalEventHandler
-}
+import whitelabel.captal.platform.eventhandlers.management.LocationPersistenceHandler
+import whitelabel.captal.platform.eventhandlers.{EventLogHandler, TransactionalEventHandler}
 import whitelabel.captal.platform.repositories.LocationRepositoryQuill
 import whitelabel.captal.platform.schema.QuillSqlite
 import zio.*

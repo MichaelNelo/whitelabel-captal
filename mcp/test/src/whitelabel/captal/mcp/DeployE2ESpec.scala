@@ -26,15 +26,13 @@ import software.amazon.awssdk.services.s3.model.{
   NoSuchKeyException,
   PutObjectRequest
 }
+import whitelabel.captal.core.device.Mac
 import whitelabel.captal.core.i18n.{I18n, I18nSchema}
 import whitelabel.captal.core.operation.Step as CoreStep
+import whitelabel.captal.core.{user, video}
 import whitelabel.captal.mcp.access.{Auth, Tokens}
 import whitelabel.captal.mcp.apps.{RunFeed, RunRoutes}
-import whitelabel.captal.core.device.Mac
 import whitelabel.captal.mcp.aws.{DeployTargets, DispatchRules, InfraSteps, InfraStore}
-import whitelabel.captal.platform.locks.Redlock
-import whitelabel.captal.platform.operations.OperationQueue
-import whitelabel.captal.platform.queries.{DispatchRoutes, Playbacks}
 import whitelabel.captal.mcp.resources.Readiness
 import whitelabel.captal.mcp.tools.{
   AdvertiserTools,
@@ -51,19 +49,20 @@ import whitelabel.captal.mcp.tools.{
   OperationFlows,
   OperationRunner,
   PlaybackExpiry,
+  Queries,
   SurveyTools,
   TermsTools,
   VideoFileCollector,
-  Queries,
   VideoFlows,
   VideoTools
 }
-import whitelabel.captal.core.{user, video}
 import whitelabel.captal.platform.aws.{Asset, AssetStore}
-import whitelabel.captal.platform.schema.QuillSqlite
+import whitelabel.captal.platform.locks.Redlock
+import whitelabel.captal.platform.operations.OperationQueue
+import whitelabel.captal.platform.queries.{DispatchRoutes, Playbacks}
 import whitelabel.captal.platform.schema.core.given
-import whitelabel.captal.telemetry.{Telemetry, Tracing}
 import whitelabel.captal.platform.schema.given
+import whitelabel.captal.platform.schema.{QuillSqlite, RqliteDataSource}
 import whitelabel.captal.platform.{
   AccessPointRow,
   AdvertiserRow,
@@ -75,7 +74,6 @@ import whitelabel.captal.platform.{
   QuestionOptionRow,
   QuestionRow,
   QuestionRuleRow,
-  RqliteDataSource,
   SurveyRow,
   UnifiControllerRow,
   VideoFileRow,
@@ -83,6 +81,7 @@ import whitelabel.captal.platform.{
   VideoPlaybackRow,
   VideoStatus
 }
+import whitelabel.captal.telemetry.{Telemetry, Tracing}
 import zio.*
 import zio.http.{Body, Client, Form, FormField, Header, Headers, Request, Status, TestClient, URL}
 import zio.json.ast.Json

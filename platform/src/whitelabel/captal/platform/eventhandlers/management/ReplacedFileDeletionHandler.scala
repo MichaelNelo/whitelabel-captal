@@ -1,4 +1,5 @@
 package whitelabel.captal.platform.eventhandlers
+package management
 
 import io.getquill.*
 import whitelabel.captal.core.application.{Event, EventHandler}

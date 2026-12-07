@@ -10,6 +10,7 @@ import whitelabel.captal.api.routes.{
   VideoRoutes
 }
 import whitelabel.captal.api.session.{CurrentLocation, SessionCookieConfig, UserCookieConfig}
+import whitelabel.captal.platform.BundleManifest
 import whitelabel.captal.platform.repositories.{
   DeviceRepositoryQuill,
   RecoveryRepositoryQuill,
@@ -18,14 +19,13 @@ import whitelabel.captal.platform.repositories.{
   UserRepositoryQuill,
   VideoRepositoryQuill
 }
-import whitelabel.captal.platform.schema.{QuillSqlite, TracedSqlite}
+import whitelabel.captal.platform.schema.{QuillSqlite, RqliteDataSource, TracedSqlite}
 import whitelabel.captal.platform.services.{LocaleService, LocaleServiceQuill, LocationService}
 import whitelabel.captal.platform.session.{JobQueue, JobRunner, SessionContext, SessionService}
-import whitelabel.captal.platform.{BundleManifest, RqliteDataSource, UnifiClient}
-import whitelabel.captal.telemetry.Telemetry
+import whitelabel.captal.platform.unifi.UnifiClient
+import whitelabel.captal.telemetry.{Telemetry, Tracing}
 import zio.*
 import zio.http.{Client, Server}
-import whitelabel.captal.telemetry.Tracing
 
 /** What the application is made of, and in what order it can be built: the layers needing
   * `ServerSettings` to resolve a location, the plain wiring, `appLayers` composing them all, and

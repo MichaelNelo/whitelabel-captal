@@ -1,7 +1,7 @@
 package whitelabel.captal.mcp
 
 import com.typesafe.config.ConfigFactory
-import whitelabel.captal.platform.Migrate
+import whitelabel.captal.platform.schema.Migrate
 import zio.*
 
 /** Every migration this server needs, the tables its own tools write included: one set, in

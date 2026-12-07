@@ -1,10 +1,7 @@
 package whitelabel.captal.mcp.tools
 
+import whitelabel.captal.core.application.Flow
 import whitelabel.captal.core.application.commands.Handler
-import whitelabel.captal.core.application.commands.portal.{
-  ExpirePlaybackCommand,
-  ExpirePlaybackHandler
-}
 import whitelabel.captal.core.application.commands.management.{
   AwaitedFile,
   CollectReplacedFilesCommand,
@@ -26,18 +23,20 @@ import whitelabel.captal.core.application.commands.management.{
   VideoCorrection,
   VideosInRotation
 }
-import whitelabel.captal.core.application.Flow
+import whitelabel.captal.core.application.commands.portal.{
+  ExpirePlaybackCommand,
+  ExpirePlaybackHandler
+}
 import whitelabel.captal.core.infrastructure.VideoAuthoringRepository
 import whitelabel.captal.platform.OperatorContext
 import whitelabel.captal.platform.aws.AssetStore
-import whitelabel.captal.platform.eventhandlers.{
-  EventLogHandler,
+import whitelabel.captal.platform.eventhandlers.management.{
   PlaybackExpiryHandler,
   ReplacedFileDeletionHandler,
   SurveyAuthoringPersistenceHandler,
-  TransactionalEventHandler,
   VideoPersistenceHandler
 }
+import whitelabel.captal.platform.eventhandlers.{EventLogHandler, TransactionalEventHandler}
 import whitelabel.captal.platform.repositories.{
   AdvertiserRepositoryQuill,
   LocationRepositoryQuill,

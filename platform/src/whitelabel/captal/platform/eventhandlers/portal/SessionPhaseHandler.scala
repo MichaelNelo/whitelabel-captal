@@ -1,4 +1,5 @@
 package whitelabel.captal.platform.eventhandlers
+package portal
 
 import io.getquill.*
 import whitelabel.captal.core.application.{Event, Phase}

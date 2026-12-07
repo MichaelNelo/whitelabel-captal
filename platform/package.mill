@@ -32,6 +32,6 @@ object `package` extends BaseModule:
   )
 
   def migrate() = Task.Command:
-    runMain("whitelabel.captal.platform.Migrate")()
+    runMain("whitelabel.captal.platform.schema.Migrate")()
 
 end `package`

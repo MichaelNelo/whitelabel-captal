@@ -1,12 +1,13 @@
 package whitelabel.captal.platform.eventhandlers
+package management
 
 import io.getquill.*
 import whitelabel.captal.core.application.Event
 import whitelabel.captal.core.operation.Event as OperationEvent
+import whitelabel.captal.platform.RunRow
 import whitelabel.captal.platform.operations.RunRecords
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.schema.given
-import whitelabel.captal.platform.RunRow
 import zio.*
 
 /** A run's row in `mcp_deploy_runs`: written when it starts, with every step pending, and closed

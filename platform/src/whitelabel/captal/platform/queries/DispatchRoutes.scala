@@ -8,15 +8,13 @@ import whitelabel.captal.core.application.queries.Query
 import whitelabel.captal.core.application.queries.management.{DispatchQuery, DispatchRoute}
 import whitelabel.captal.core.device.Mac
 import whitelabel.captal.core.location.{Dispatch, Slug}
-import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.schema.given
+import whitelabel.captal.platform.schema.{ActiveAccessPoints, LocationStates, QuillSqlite}
 import whitelabel.captal.platform.{
   AccessPointRow,
   ActiveAccessPointRow,
-  ActiveAccessPoints,
   LocationAccessPointRow,
-  LocationRow,
-  LocationStates
+  LocationRow
 }
 import zio.*
 

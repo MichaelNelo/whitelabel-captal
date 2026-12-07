@@ -8,12 +8,11 @@ import whitelabel.captal.core.application.commands.management.{
   StartOperationHandler
 }
 import whitelabel.captal.platform.OperatorContext
-import whitelabel.captal.platform.eventhandlers.{
-  EventLogHandler,
+import whitelabel.captal.platform.eventhandlers.management.{
   LocationPersistenceHandler,
-  RunPersistenceHandler,
-  TransactionalEventHandler
+  RunPersistenceHandler
 }
+import whitelabel.captal.platform.eventhandlers.{EventLogHandler, TransactionalEventHandler}
 import whitelabel.captal.platform.locks.DistributedLock
 import whitelabel.captal.platform.operations.{
   AccessPointTaking,

@@ -1,8 +1,8 @@
 package whitelabel.captal.platform.eventhandlers
+package management
 
 import whitelabel.captal.core.application.{Event, EventHandler}
-import whitelabel.captal.core.location.Event as LocationEvent
-import whitelabel.captal.core.location.Slug
+import whitelabel.captal.core.location.{Event as LocationEvent, Slug}
 import whitelabel.captal.platform.aws.{Asset, AssetStore}
 import zio.*
 

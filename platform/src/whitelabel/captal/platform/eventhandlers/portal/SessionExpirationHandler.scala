@@ -1,8 +1,9 @@
 package whitelabel.captal.platform.eventhandlers
+package portal
 
 import io.getquill.*
-import whitelabel.captal.core.application.{Event, Phase}
 import whitelabel.captal.core.access.Event as AccessEvent
+import whitelabel.captal.core.application.{Event, Phase}
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.schema.core.given
 import whitelabel.captal.platform.schema.given

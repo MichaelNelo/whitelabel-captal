@@ -6,10 +6,10 @@ import whitelabel.captal.core.application.{Error as AppError, Event, EventHandle
 import whitelabel.captal.core.infrastructure.AccessPointRepository
 import whitelabel.captal.core.location.{Error as LocationError, LocationId, Slug}
 import whitelabel.captal.core.operation.{Event as OperationEvent, Operation, RunId}
+import whitelabel.captal.platform.ActiveAccessPointRow
 import whitelabel.captal.platform.eventhandlers.DbEventHandler
-import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.schema.given
-import whitelabel.captal.platform.{ActiveAccessPointRow, ActiveAccessPoints}
+import whitelabel.captal.platform.schema.{ActiveAccessPoints, QuillSqlite}
 import zio.*
 
 /** The access points a deploy or a resume takes as it starts, in `active_access_points`: every one

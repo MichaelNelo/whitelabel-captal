@@ -1,4 +1,5 @@
 package whitelabel.captal.platform.eventhandlers
+package management
 
 import whitelabel.captal.core.application.Event
 import whitelabel.captal.core.video.Event as VideoEvent

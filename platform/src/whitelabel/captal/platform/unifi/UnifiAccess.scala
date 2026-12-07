@@ -1,4 +1,6 @@
-package whitelabel.captal.platform
+package whitelabel.captal.platform.unifi
+
+import whitelabel.captal.platform.{LocationAccessPointRow, UnifiControllerRow}
 
 /** UniFi Controller access for the Integration v1 API: an access point's controller, with the
   * access duration of the location configured with it.

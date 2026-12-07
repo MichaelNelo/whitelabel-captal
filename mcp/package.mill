@@ -345,7 +345,7 @@ object `package` extends BaseModule with Released:
         if result.exitCode != 0 then
           val said = (result.out.text() + result.err.text()).linesIterator.toSeq.takeRight(30)
           sys.error(s"[migrate] $label failed:\n${said.mkString("\n")}")
-      migrate("api schema", apiClassPath, "whitelabel.captal.platform.Migrate")
+      migrate("api schema", apiClassPath, "whitelabel.captal.platform.schema.Migrate")
       migrate("backoffice schema", mcpClassPath, "whitelabel.captal.mcp.McpMigrate")
       url
 

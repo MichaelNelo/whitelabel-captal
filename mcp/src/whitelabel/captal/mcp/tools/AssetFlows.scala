@@ -9,11 +9,8 @@ import whitelabel.captal.core.application.commands.management.{
 }
 import whitelabel.captal.platform.OperatorContext
 import whitelabel.captal.platform.aws.AssetStore
-import whitelabel.captal.platform.eventhandlers.{
-  AssetPublishingHandler,
-  EventLogHandler,
-  TransactionalEventHandler
-}
+import whitelabel.captal.platform.eventhandlers.management.AssetPublishingHandler
+import whitelabel.captal.platform.eventhandlers.{EventLogHandler, TransactionalEventHandler}
 import whitelabel.captal.platform.repositories.LocationRepositoryQuill
 import whitelabel.captal.platform.schema.QuillSqlite
 import zio.*

@@ -27,15 +27,12 @@ import whitelabel.captal.core.operation.{
   Step,
   StepFailure
 }
-import whitelabel.captal.platform.{Operator as Calling, OperatorContext}
-import whitelabel.captal.platform.eventhandlers.{
-  EventLogHandler,
-  LocationPersistenceHandler,
-  TransactionalEventHandler
-}
+import whitelabel.captal.platform.eventhandlers.management.LocationPersistenceHandler
+import whitelabel.captal.platform.eventhandlers.{EventLogHandler, TransactionalEventHandler}
 import whitelabel.captal.platform.operations.AccessPointTaking
 import whitelabel.captal.platform.repositories.LocationRepositoryQuill
 import whitelabel.captal.platform.schema.QuillSqlite
+import whitelabel.captal.platform.{Operator as Calling, OperatorContext}
 import zio.interop.catz.*
 import zio.test.*
 import zio.{Task, ZIO}

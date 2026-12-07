@@ -5,6 +5,7 @@ import whitelabel.captal.api.session.CurrentLocation
 import whitelabel.captal.core.application.commands.*
 import whitelabel.captal.core.application.commands.portal.*
 import whitelabel.captal.core.application.{Event, EventHandler, Flow, NextStep}
+import whitelabel.captal.core.device.Mac
 import whitelabel.captal.core.infrastructure.{
   DeviceRepository,
   RecoveryRepository,
@@ -14,34 +15,36 @@ import whitelabel.captal.core.infrastructure.{
   UserRepository,
   VideoRepository
 }
-import whitelabel.captal.core.device.Mac
 import whitelabel.captal.core.recovery.WaitPolicy
-import whitelabel.captal.platform.{LocationRecovery, UnifiAccess, UnifiClient}
-import whitelabel.captal.platform.eventhandlers.{
+import whitelabel.captal.platform.LocationRecovery
+import whitelabel.captal.platform.eventhandlers.portal.{
   AnswerPersistenceHandler,
-  DbEventHandler,
   DevicePersistenceHandler,
-  EventLogHandler,
   PlaybackHandler,
-  RecoveryHandler,
   SessionExpirationHandler,
   SessionPersistenceHandler,
   SessionPhaseHandler,
   SessionSurveyHandler,
   SessionVideoHandler,
   SurveyProgressHandler,
-  TracedEventHandler,
-  TransactionalEventHandler,
   UnifiAccessHandler,
   UserPersistenceHandler
+}
+import whitelabel.captal.platform.eventhandlers.{
+  DbEventHandler,
+  EventLogHandler,
+  RecoveryHandler,
+  TracedEventHandler,
+  TransactionalEventHandler
 }
 import whitelabel.captal.platform.repositories.{EntryRepositoriesQuill, LocationRepositoryQuill}
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.services.LocationService
 import whitelabel.captal.platform.session.{JobQueue, SessionContext, SessionService}
+import whitelabel.captal.platform.unifi.{UnifiAccess, UnifiClient}
+import whitelabel.captal.telemetry.Tracing
 import zio.*
 import zio.interop.catz.*
-import whitelabel.captal.telemetry.Tracing
 
 /** One layer per command the portal can execute, plus the handler chain they all write through.
   *

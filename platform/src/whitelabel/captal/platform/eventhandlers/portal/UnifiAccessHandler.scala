@@ -1,4 +1,5 @@
 package whitelabel.captal.platform.eventhandlers
+package portal
 
 import whitelabel.captal.core.access.Event as AccessEvent
 import whitelabel.captal.core.application.{Event, EventHandler}
@@ -10,7 +11,7 @@ import whitelabel.captal.platform.session.{
   SessionContext,
   SessionService
 }
-import whitelabel.captal.platform.{UnifiAccess, UnifiClient}
+import whitelabel.captal.platform.unifi.{UnifiAccess, UnifiClient}
 import zio.*
 
 /** Post-commit event handler that mirrors the guest-access lifecycle onto the UniFi controller.

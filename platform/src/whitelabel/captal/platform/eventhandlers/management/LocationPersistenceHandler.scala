@@ -1,4 +1,5 @@
 package whitelabel.captal.platform.eventhandlers
+package management
 
 import java.time.Instant
 
@@ -7,16 +8,18 @@ import whitelabel.captal.core.application.Event
 import whitelabel.captal.core.device.Mac
 import whitelabel.captal.core.location.{ControllerId, Event as LocationEvent, LocationId}
 import whitelabel.captal.core.operation.RunId
-import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.schema.given
+import whitelabel.captal.platform.schema.{
+  AccessPoints,
+  ActiveAccessPoints,
+  LocationStates,
+  QuillSqlite
+}
 import whitelabel.captal.platform.{
   AccessPointRow,
-  AccessPoints,
   ActiveAccessPointRow,
-  ActiveAccessPoints,
   LocationAccessPointRow,
   LocationRow,
-  LocationStates,
   UnifiControllerRow
 }
 import zio.*

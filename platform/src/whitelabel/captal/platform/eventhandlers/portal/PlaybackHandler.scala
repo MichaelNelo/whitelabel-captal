@@ -1,4 +1,5 @@
 package whitelabel.captal.platform.eventhandlers
+package portal
 
 import cats.data.NonEmptyChain
 import whitelabel.captal.core.application.{Error as AppError, Event, EventHandler, Flow}

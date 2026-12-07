@@ -1,4 +1,4 @@
-package whitelabel.captal.platform
+package whitelabel.captal.platform.schema
 
 import com.typesafe.config.ConfigFactory
 import fly4s.Fly4s

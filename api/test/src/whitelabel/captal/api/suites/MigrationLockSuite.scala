@@ -3,7 +3,7 @@ package whitelabel.captal.api.suites
 import java.sql.Connection
 
 import com.typesafe.config.ConfigFactory
-import whitelabel.captal.platform.{Migrate, RqliteDataSource}
+import whitelabel.captal.platform.schema.{Migrate, RqliteDataSource}
 import zio.test.*
 import zio.{Task, ZIO}
 

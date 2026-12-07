@@ -1,4 +1,4 @@
-package whitelabel.captal.platform
+package whitelabel.captal.platform.unifi
 
 import io.circe.{Decoder, Json, parser as circeParser}
 import io.opentelemetry.api.common.{AttributeKey, Attributes}
