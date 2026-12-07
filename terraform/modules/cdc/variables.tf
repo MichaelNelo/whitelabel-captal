@@ -91,3 +91,9 @@ variable "otlp_endpoint" {
   type        = string
   default     = ""
 }
+
+variable "otlp_headers_secret_arn" {
+  description = "The secret the relay reads as OTEL_EXPORTER_OTLP_HEADERS, the credentials the OTLP endpoint takes. Empty where it takes none."
+  type        = string
+  default     = ""
+}

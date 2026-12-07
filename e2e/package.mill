@@ -98,7 +98,8 @@ object `package` extends BaseModule:
         "rqlite_service_name",
         "cdc_service_name",
         "unifi_fake_service_name",
-        "jaeger_service_name").flatMap(outputs.get) ++
+        "jaeger_service_name",
+        "openobserve_service_name").flatMap(outputs.get) ++
         outputs.get("redis_lock_service_names").toSeq.flatMap(_.split(',')))
     def unifi(output: String) = outputs.getOrElse(
       output,

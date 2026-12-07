@@ -227,6 +227,7 @@ def release(
       "CDC_DEAD_LETTER_ARN" -> "location_feed_dead_letter_arn").flatMap((name, output) =>
       outputs.get(output).map(name -> _)),
     outputs.get("otlp_endpoint"),
+    outputs.get("otlp_headers_secret_arn"),
     outputs.get("redis_lock_addresses"),
     await = awaitLocations)
 
@@ -436,11 +437,11 @@ val RegisterableFields = Seq(
 
 /** Moves every location onto `api`, the API image by digest, following the change feed on queues
   * of its own as `queue` says (`CDC_TOPIC_PREFIX`, `CDC_QUEUE_PREFIX`, `CDC_DEAD_LETTER_ARN`),
-  * sending its traces to `otlp` and taking the migrations' lock on the Redis instances at `locks`:
-  * a new task definition revision that differs only in the image, those variables,
-  * `REDIS_LOCK_ADDRESSES`, `JDK_JAVA_OPTIONS` (the JVM told its task's memory) and the `OTEL_*`
-  * variables `deploy_location` sets, and its service pointed at it. `CDC_FEED_ADDRESS`, which no
-  * service reads, is taken out.
+  * sending its traces to `otlp` with the credentials in the secret `otlpHeaders`, and taking the
+  * migrations' lock on the Redis instances at `locks`: a new task definition revision that differs
+  * only in the image, those variables, `REDIS_LOCK_ADDRESSES`, `JDK_JAVA_OPTIONS` (the JVM told its
+  * task's memory), the `OTEL_*` variables `deploy_location` sets and the `OTEL_EXPORTER_OTLP_HEADERS`
+  * secret, and its service pointed at it. `CDC_FEED_ADDRESS`, which no service reads, is taken out.
   * The service keeps its task count, so a paused location stays paused and runs the new image on resume. A
   * location already on all of them is left as it is.
   *
@@ -453,17 +454,24 @@ def rollLocations(
     api: String,
     queue: Seq[(String, String)],
     otlp: Option[String],
+    otlpHeaders: Option[String],
     locks: Option[String],
     await: Boolean): Unit =
-  def pairs(environment: Seq[ujson.Value]) =
-    environment.map(variable => variable("name").str -> variable("value").str).toSet
+  def pairs(entries: Seq[ujson.Value], value: String) =
+    entries.map(entry => entry("name").str -> entry(value).str).toSet
   val moved = locations.flatMap: location =>
-    val environment = location
+    def listed(field: String) = location
       .taskDefinition("containerDefinitions")(0)
       .obj
-      .get("environment")
+      .get(field)
       .map(_.arr.toSeq)
       .getOrElse(Nil)
+    val environment = listed("environment")
+    val secrets = listed("secrets")
+    val secretsSet = otlpHeaders.toList.map("OTEL_EXPORTER_OTLP_HEADERS" -> _)
+    val followingSecrets = secrets.filterNot(secret =>
+      secretsSet.exists(_._1 == secret("name").str)) ++
+      secretsSet.map((name, arn) => ujson.Obj("name" -> name, "valueFrom" -> arn))
     // The JVM told its task's memory, as `deploy_location` tells it (`DeployTargets.jvmOptions`).
     val memory = location.taskDefinition.obj.get("memory").map(_.str).toList
     val set = queue ++ memory.map(mib => "JDK_JAVA_OPTIONS" -> s"-XX:MaxRAM=${mib}m") ++
@@ -476,11 +484,15 @@ def rollLocations(
     val following = environment.filterNot(variable =>
       unset(variable("name").str) || set.exists(_._1 == variable("name").str)) ++
       set.map((name, value) => ujson.Obj("name" -> name, "value" -> value))
-    if location.image != api || pairs(following) != pairs(environment) then
+    if location.image != api || pairs(following, "value") != pairs(environment, "value") ||
+      pairs(followingSecrets, "valueFrom") != pairs(secrets, "valueFrom")
+    then
       val input = ujson.Obj.from(RegisterableFields.flatMap(field =>
         location.taskDefinition.obj.get(field).filterNot(_.isNull).map(field -> _)))
       input("containerDefinitions")(0)("image") = api
       input("containerDefinitions")(0)("environment") = ujson.Arr.from(following)
+      if followingSecrets.nonEmpty then
+        input("containerDefinitions")(0)("secrets") = ujson.Arr.from(followingSecrets)
       val registered = awsJson(
         target,
         "ecs",

@@ -221,14 +221,29 @@ output "location_feed_dead_letter_arn" {
 }
 
 output "otlp_endpoint" {
-  description = "Where every service sends its traces: Jaeger, over OTLP. A release sets it on every location it moves."
+  description = "Where every service sends its traces: OpenObserve or Jaeger, over OTLP. A release sets it on every location it moves."
   value       = local.otlp_endpoint
-  depends_on  = [module.jaeger]
+  depends_on  = [module.jaeger, module.openobserve]
+}
+
+output "otlp_headers_secret_arn" {
+  description = "The secret every service reads as OTEL_EXPORTER_OTLP_HEADERS, where OpenObserve runs; empty with Jaeger. A release sets it on every location it moves."
+  value       = local.otlp_headers_secret_arn
 }
 
 output "jaeger_service_name" {
-  description = "Jaeger's ECS service, to find the private address of its task, where the UI answers on 16686"
-  value       = module.jaeger.service_name
+  description = "Jaeger's ECS service, to find the private address of its task, where the UI answers on 16686. Null where OpenObserve runs instead."
+  value       = one(module.jaeger[*].service_name)
+}
+
+output "openobserve_service_name" {
+  description = "OpenObserve's ECS service, where it runs: the UI answers on 5080 at its task's address"
+  value       = one(module.openobserve[*].service_name)
+}
+
+output "openobserve_root_password_secret_arn" {
+  description = "The secret holding the password of OpenObserve's root user, for the UI"
+  value       = one(module.openobserve[*].root_password_secret_arn)
 }
 
 output "redis_lock_addresses" {

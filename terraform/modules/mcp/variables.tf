@@ -220,6 +220,12 @@ variable "otlp_endpoint" {
   default     = ""
 }
 
+variable "otlp_headers_secret_arn" {
+  description = "The secret the server reads as OTEL_EXPORTER_OTLP_HEADERS, the credentials the OTLP endpoint takes, and that `deploy_location` gives every location's API the same way. Empty where it takes none."
+  type        = string
+  default     = ""
+}
+
 variable "create_test_user" {
   description = "An IAM user with the same policy, for running the server outside ECS where the task role is not reachable. Worth having locally: with LocalStack's IAM enforcement on, a permission missing here fails in the test suite rather than in front of an operator."
   type        = bool

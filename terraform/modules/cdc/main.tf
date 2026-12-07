@@ -124,6 +124,11 @@ resource "aws_ecs_task_definition" "cdc" {
       { name = "OTEL_SERVICE_NAME", value = "captal-cdc" },
     ])
 
+    secrets = var.otlp_headers_secret_arn == "" ? [] : [{
+      name      = "OTEL_EXPORTER_OTLP_HEADERS"
+      valueFrom = var.otlp_headers_secret_arn
+    }]
+
     logConfiguration = {
       logDriver = "awslogs"
       options = {

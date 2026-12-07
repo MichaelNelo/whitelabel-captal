@@ -37,6 +37,13 @@ enable_cloud_map          = false
 # calls is on the host at `http://localhost:18080/calls`.
 enable_unifi_fake = true
 
+# On here alone, for now: OpenObserve in Jaeger's place, its data in LocalStack's S3. LocalStack
+# publishes the task's ports on the host, so its UI is `http://localhost:5080`, as `admin@captal.local`
+# with the password in the secret the `openobserve_root_password_secret_arn` output names. Its `/data`
+# is the task's own disk: LocalStack's licence has no EFS, so a replaced task loses what it had.
+enable_openobserve       = true
+openobserve_persist_data = false
+
 # On here alone too: the locations the backoffice deploys mount the API's dev endpoints, so the
 # end-to-end features can make a server or a client error happen on demand.
 enable_location_faults = true

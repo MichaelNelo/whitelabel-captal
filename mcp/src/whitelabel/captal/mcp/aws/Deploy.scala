@@ -30,6 +30,7 @@ import software.amazon.awssdk.services.ecs.model.{
   NetworkMode,
   PortMapping,
   RegisterTaskDefinitionRequest,
+  Secret,
   ServiceNotFoundException,
   UpdateServiceRequest
 }
@@ -83,7 +84,10 @@ import zio.*
   *
   * `otlpEndpoint`, this server's own `OTEL_EXPORTER_OTLP_ENDPOINT`, where its traces go: a
   * location's API sends its own there, as the service `captal-api`, each span carrying the
-  * location's slug as `captal.location`. `None` and the API keeps none.
+  * location's slug as `captal.location`. `None` and the API keeps none. `otlpHeadersSecretArn`,
+  * from `OTEL_EXPORTER_OTLP_HEADERS_SECRET_ARN`, is the secret holding the credentials that
+  * endpoint takes: a location's task definition reads it as `OTEL_EXPORTER_OTLP_HEADERS`, as this
+  * server's does. `None` where the endpoint takes none.
   *
   * `publicBaseUrl` is where the edge serves each location's copy of the bundle; a task is told its
   * own `manifest.json` under it, as `BUNDLE_MANIFEST_URL`. `None` tells it none, and the API judges
@@ -111,6 +115,7 @@ final case class DeployTargets(
     publicBaseUrl: Option[String] = None,
     cdcFeed: Option[ChangeFeedQueue.Settings] = None,
     otlpEndpoint: Option[String] = None,
+    otlpHeadersSecretArn: Option[String] = None,
     devEndpoints: Boolean = false,
     /** The listener Global Accelerator's address reaches, where the access points' dispatch rules
       * go ([[DispatchRules]]): `ALB_DISPATCH_LISTENER_ARN`.
@@ -225,6 +230,10 @@ object DeployTargets:
               .env("OTEL_EXPORTER_OTLP_ENDPOINT")
               .orDie
               .map(_.map(_.trim).filter(_.nonEmpty))
+            otlpHeaders <- System
+              .env("OTEL_EXPORTER_OTLP_HEADERS_SECRET_ARN")
+              .orDie
+              .map(_.map(_.trim).filter(_.nonEmpty))
             dev      <- System.env("LOCATION_DEV_ENDPOINTS").orDie.map(_.exists(_.trim == "true"))
             dispatch <- System
               .env("ALB_DISPATCH_LISTENER_ARN")
@@ -252,6 +261,7 @@ object DeployTargets:
               publicBaseUrl = base,
               cdcFeed = queue.map(_.copy(deadLetterArn = letter)),
               otlpEndpoint = otlp,
+              otlpHeadersSecretArn = otlpHeaders,
               devEndpoints = dev,
               dispatchListenerArn = dispatch
             ))
@@ -469,6 +479,13 @@ final case class InfraStore(
               Option.when(targets.devEndpoints)(
                 KeyValuePair.builder().name("SERVER_DEV_ENDPOINTS").value("true").build())
           )*)
+        // The credentials the OTLP endpoint takes, read by ECS from the secret as this server's are.
+        .secrets(
+          targets
+            .otlpHeadersSecretArn
+            .toList
+            .map(arn =>
+              Secret.builder().name("OTEL_EXPORTER_OTLP_HEADERS").valueFrom(arn).build())*)
         .logConfiguration(
           LogConfiguration
             .builder()

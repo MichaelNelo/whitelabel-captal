@@ -46,11 +46,19 @@ locals {
     value = var.unifi_proxy_url
   }]
 
-  # Read by this server for its own traces, and forwarded by `deploy_location` to every location.
-  otlp_env = var.otlp_endpoint == "" ? [] : [
+  # Read by this server for its own traces, and forwarded by `deploy_location` to every location;
+  # the headers' secret by its ARN, which a location's task definition references as this one does.
+  otlp_env = concat(var.otlp_endpoint == "" ? [] : [
     { name = "OTEL_EXPORTER_OTLP_ENDPOINT", value = var.otlp_endpoint },
     { name = "OTEL_SERVICE_NAME", value = "captal-mcp" },
-  ]
+    ], var.otlp_headers_secret_arn == "" ? [] : [
+    { name = "OTEL_EXPORTER_OTLP_HEADERS_SECRET_ARN", value = var.otlp_headers_secret_arn },
+  ])
+
+  otlp_secrets = var.otlp_headers_secret_arn == "" ? [] : [{
+    name      = "OTEL_EXPORTER_OTLP_HEADERS"
+    valueFrom = var.otlp_headers_secret_arn
+  }]
 
   environment = concat([
     { name = "MCP_PORT", value = tostring(var.container_port) },
@@ -434,10 +442,10 @@ resource "aws_ecs_task_definition" "mcp" {
 
     environment = local.environment
 
-    secrets = [{
+    secrets = concat([{
       name      = "MCP_ADMIN_TOKEN"
       valueFrom = aws_secretsmanager_secret.admin_token.arn
-    }]
+    }], local.otlp_secrets)
 
     logConfiguration = {
       logDriver = "awslogs"

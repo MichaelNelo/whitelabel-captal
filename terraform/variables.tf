@@ -175,6 +175,18 @@ variable "enable_location_faults" {
   default     = false
 }
 
+variable "enable_openobserve" {
+  description = "OpenObserve in Jaeger's place, `modules/openobserve`: where every service sends its traces, with the credentials it reads from a secret. Off, and Jaeger runs as before."
+  type        = bool
+  default     = false
+}
+
+variable "openobserve_persist_data" {
+  description = "OpenObserve's `/data` on EFS, so a replaced task finds the bucket's data. Off only where there is no EFS: LocalStack's licence has none."
+  type        = bool
+  default     = true
+}
+
 variable "enable_unifi_fake" {
   description = "A stand-in for a venue's UniFi controller, which locations can be pointed at to grant and revoke access with no controller: `local` only, for the end-to-end features. Never in an AWS environment, where a location's access is a real controller's."
   type        = bool

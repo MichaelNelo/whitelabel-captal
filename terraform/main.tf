@@ -2,10 +2,18 @@ locals {
   name_prefix                 = "${var.project_name}-${var.environment}"
   service_discovery_namespace = "${var.project_name}.local"
 
-  # Where every service sends its traces: Jaeger's name in Cloud Map, fixed in `modules/jaeger`.
-  # Written out here rather than read from the module, so the services that send to it do not
-  # depend on the group that admits them.
-  otlp_endpoint = "http://jaeger.${local.service_discovery_namespace}:4317"
+  # Where every service sends its traces: OpenObserve's name in Cloud Map where it runs, Jaeger's
+  # otherwise, each fixed in its module. Written out here rather than read from the module, so the
+  # services that send to it do not depend on the group that admits them.
+  otlp_endpoint = (
+    var.enable_openobserve
+    ? "http://openobserve.${local.service_discovery_namespace}:5081"
+    : "http://jaeger.${local.service_discovery_namespace}:4317"
+  )
+
+  # The credentials they send with it, as OTEL_EXPORTER_OTLP_HEADERS: OpenObserve takes basic auth,
+  # Jaeger takes none.
+  otlp_headers_secret_arn = var.enable_openobserve ? module.openobserve[0].otlp_headers_secret_arn : ""
 }
 
 # ECS tasks security group (created here for shared reference by app and rqlite modules)
@@ -274,6 +282,8 @@ module "cdc" {
   container_memory = var.cdc_memory
   desired_count    = var.cdc_desired_count
   otlp_endpoint    = local.otlp_endpoint
+
+  otlp_headers_secret_arn = local.otlp_headers_secret_arn
 }
 
 # ─── Following the change feed ──────────────────────────────────────────────
@@ -357,10 +367,12 @@ resource "aws_iam_role_policy" "location_feed" {
   policy = data.aws_iam_policy_document.location_feed.json
 }
 
-# Jaeger, where every service's traces go: the backoffice's, the relay's and every location's API.
-# Its UI is reached from the tailnet, through the Tailscale proxy.
+# Jaeger, where every service's traces go — the backoffice's, the relay's and every location's API —
+# unless OpenObserve runs in its place. Its UI is reached from the tailnet, through the Tailscale
+# proxy.
 module "jaeger" {
   source = "./modules/jaeger"
+  count  = var.enable_openobserve ? 0 : 1
 
   project_name                   = var.project_name
   environment                    = var.environment
@@ -372,6 +384,36 @@ module "jaeger" {
   execution_role_arn             = module.ecs.execution_role_arn
   sender_security_group_ids      = [aws_security_group.ecs_tasks.id, module.cdc.security_group_id]
   ui_security_group_ids          = var.enable_tailscale ? [module.tailscale_proxy[0].security_group_id] : []
+}
+
+# Jaeger was one instance before it had a count: what an environment applied then is its first, not
+# something to destroy and create again.
+moved {
+  from = module.jaeger
+  to   = module.jaeger[0]
+}
+
+# OpenObserve, where enabled: the traces, logs and metrics of every service, in S3, with the
+# metadata that finds them on EFS. Its UI is reached as Jaeger's is.
+module "openobserve" {
+  source = "./modules/openobserve"
+  count  = var.enable_openobserve ? 1 : 0
+
+  project_name                   = var.project_name
+  environment                    = var.environment
+  aws_region                     = var.aws_region
+  cluster_id                     = module.ecs.cluster_id
+  vpc_id                         = local.vpc_id
+  subnet_ids                     = local.workload_subnet_ids
+  service_discovery_namespace_id = local.service_discovery_namespace_id
+  execution_role_arn             = module.ecs.execution_role_arn
+  execution_role_name            = module.ecs.execution_role_name
+  sender_security_group_ids      = [aws_security_group.ecs_tasks.id, module.cdc.security_group_id]
+  ui_security_group_ids          = var.enable_tailscale ? [module.tailscale_proxy[0].security_group_id] : []
+
+  # In a task, LocalStack is reached by the name its DNS resolves to itself, on its gateway port.
+  s3_endpoint_url = var.aws_endpoint_url == "" ? "" : "http://localhost.localstack.cloud:${var.public_port}"
+  persist_data    = var.openobserve_persist_data
 }
 
 # Redis, where the backoffice takes the lock that keeps a location to one operation at a time, and
@@ -614,6 +656,7 @@ module "mcp" {
   location_feed_dead_letter_arn = aws_sqs_queue.location_feed_dead_letter.arn
   redis_lock_addresses          = module.redis_lock.addresses
   otlp_endpoint                 = local.otlp_endpoint
+  otlp_headers_secret_arn       = local.otlp_headers_secret_arn
   location_dev_endpoints        = var.enable_location_faults
   assets_bucket_name            = module.cloudfront.assets_bucket_name
   assets_bucket_arn             = module.cloudfront.assets_bucket_arn
