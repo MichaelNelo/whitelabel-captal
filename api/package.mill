@@ -124,11 +124,13 @@ object `package` extends BaseModule with Released:
   private val devPort = 8080
 
   object test extends ScalaTests with ScalafmtModule with ScalafixModule:
-    // sttp-client (`SttpBackendStub`), used directly by the suites.
+    // sttp-client (`SttpBackendStub`), used directly by the suites; the SDK's in-memory exporter,
+    // which `TracesSpec` reads its spans from.
     def mvnDeps = Seq(
       mvn"dev.zio::zio-test:2.1.26",
       mvn"dev.zio::zio-test-sbt:2.1.26",
-      mvn"com.softwaremill.sttp.client3::core:3.10.2")
+      mvn"com.softwaremill.sttp.client3::core:3.10.2",
+      mvn"io.opentelemetry:opentelemetry-sdk-testing:1.65.0")
     def testFramework = "zio.test.sbt.ZTestFramework"
 
     private val rqliteTestPort = 4011

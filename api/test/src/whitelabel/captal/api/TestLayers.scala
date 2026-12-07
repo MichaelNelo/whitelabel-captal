@@ -25,10 +25,9 @@ import whitelabel.captal.core.application.{
   Phase
 }
 import whitelabel.captal.core.infrastructure.{SurveyRepository, UserRepository, VideoRepository}
-import whitelabel.captal.core.recovery.Manifest
-import whitelabel.captal.platform.BundleManifest
 import whitelabel.captal.platform.eventhandlers.*
 import whitelabel.captal.platform.eventhandlers.portal.*
+import whitelabel.captal.core.recovery.Manifest
 import whitelabel.captal.platform.repositories.{
   DeviceRepositoryQuill,
   RecoveryRepositoryQuill,
@@ -37,9 +36,11 @@ import whitelabel.captal.platform.repositories.{
   UserRepositoryQuill,
   VideoRepositoryQuill
 }
+import whitelabel.captal.platform.BundleManifest
 import whitelabel.captal.platform.schema.{QuillSqlite, RqliteDataSource}
 import whitelabel.captal.platform.services.LocaleService
 import whitelabel.captal.platform.session.{JobQueue, JobRunner, SessionContext, SessionService}
+import whitelabel.captal.platform.traces.Traces
 import whitelabel.captal.platform.unifi.UnifiAccess
 import zio.*
 import zio.interop.catz.*
@@ -265,6 +266,8 @@ object TestLayers:
 
   val testEnv: ZLayer[Any, Throwable, TestEnv] = ZLayer.make[TestEnv](
     SessionContext.make,
+    // The flows are traced; the tests record nothing.
+    Traces.noop,
     dataSourceLayer,
     quillLayer,
     sessionServiceLayer,
@@ -302,9 +305,7 @@ object TestLayers:
     TermsRoutes.layer,
     TermsRepositoryQuill.layer,
     DeviceRepositoryQuill.layer,
-    // Entering the portal, with its handlers as they are: the tests trace nothing.
-    ZLayer.fromFunction((quill: QuillSqlite, sessions: SessionService) =>
-      Flows.enterPortalFlow(quill, sessions, (_, handler) => handler)),
+    Flows.enterPortalFlowLayer,
     Flows.startFlowLayer,
     Flows.acceptTermsFlowLayer,
     ZLayer.succeed[BundleManifest](

@@ -14,7 +14,7 @@ import whitelabel.captal.core.user
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.schema.core.given
 import whitelabel.captal.platform.schema.given
-import whitelabel.captal.platform.session.SessionService
+import whitelabel.captal.platform.session.{SessionContext, SessionService}
 import whitelabel.captal.platform.{DeviceRow, Terms, UserRow}
 import zio.*
 
@@ -25,7 +25,11 @@ import zio.*
 object EntryRepositoriesQuill:
   type Repositories = SessionRepository[Task] & DeviceLookup[Task] & UserDirectory[Task]
 
-  def apply(quill: QuillSqlite, sessions: SessionService, policy: Policy): Repositories =
+  def apply(
+      quill: QuillSqlite,
+      sessions: SessionService,
+      policy: Policy,
+      ctx: SessionContext): Repositories =
     import quill.*
 
     /** The device in `row`, accepted when it accepted the version in force. */
@@ -49,7 +53,16 @@ object EntryRepositoriesQuill:
         .take(1)).map(_.headOption)
 
     new SessionRepository[Task] with DeviceLookup[Task] with UserDirectory[Task]:
-      def find(id: user.SessionId): Task[Option[SessionData]] = sessions.findById(id)
+      /** The session in `ctx` when it is that one — the API publishes the one a cookie names before
+        * entering, to record a failure against it — rather than read again.
+        */
+      def find(id: user.SessionId): Task[Option[SessionData]] = ctx
+        .get
+        .flatMap:
+          case Some(published) if published.sessionId == id =>
+            ZIO.some(published)
+          case _ =>
+            sessions.findById(id)
 
       def matching(seen: Signals): Task[Option[Device[State]]] =
         val found =
