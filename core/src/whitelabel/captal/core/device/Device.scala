@@ -2,13 +2,18 @@ package whitelabel.captal.core.device
 
 import java.time.Instant
 
+import whitelabel.captal.core.annotations.{Sensitivity, sensitive}
 import whitelabel.captal.core.user
 
 /** What the redirect said about the device a session runs on. The fingerprint comes from the link
   * shortener in front of the portal, which computes it from what the browser reports; the MAC is
   * the one UniFi will authorize.
   */
-final case class Signals(clientMac: Option[Mac], fingerprint: String)
+final case class Signals(
+    @sensitive(Sensitivity.DeviceMac)
+    clientMac: Option[Mac],
+    @sensitive(Sensitivity.Fingerprint)
+    fingerprint: String)
 
 object Signals:
   /** The fingerprint a guest is given where the location does not require one and the redirect

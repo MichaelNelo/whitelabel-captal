@@ -8,6 +8,7 @@ import cats.syntax.flatMap.*
 import cats.syntax.functor.*
 import whitelabel.captal.core
 import whitelabel.captal.core.Op.{convertError, convertEvent, given}
+import whitelabel.captal.core.annotations.{Sensitivity, sensitive}
 import whitelabel.captal.core.application.conversions.given
 import whitelabel.captal.core.application.{Error, Event, NextStep}
 import whitelabel.captal.core.infrastructure.{SurveyRepository, UserRepository}
@@ -20,6 +21,7 @@ import whitelabel.captal.core.{device, user}
   *   the session's device, which the user the email identifies is linked to.
   */
 final case class AnswerEmailCommand(
+    @sensitive(Sensitivity.Email)
     answer: AnswerValue,
     deviceId: user.DeviceId,
     occurredAt: Instant)

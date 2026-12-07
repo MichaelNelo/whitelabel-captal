@@ -2,6 +2,7 @@ package whitelabel.captal.core.survey.question
 
 import java.time.Instant
 
+import whitelabel.captal.core.annotations.{Sensitivity, sensitive}
 import whitelabel.captal.core.survey.AdvertiserId
 import whitelabel.captal.core.{survey, user}
 
@@ -10,6 +11,7 @@ enum Event:
       userId: user.Id,
       surveyId: survey.Id,
       questionId: Id,
+      @sensitive(Sensitivity.Email)
       answer: QuestionAnswer,
       occurredAt: Instant)
   case ProfilingQuestionAnswered(

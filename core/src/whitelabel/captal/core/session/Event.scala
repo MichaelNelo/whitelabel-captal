@@ -2,6 +2,7 @@ package whitelabel.captal.core.session
 
 import java.time.Instant
 
+import whitelabel.captal.core.annotations.{Sensitivity, sensitive}
 import whitelabel.captal.core.application.Phase
 import whitelabel.captal.core.device.Mac
 import whitelabel.captal.core.user
@@ -19,10 +20,12 @@ enum Event:
       locationId: Option[String],
       locale: String,
       phase: Phase,
+      @sensitive(Sensitivity.DeviceMac)
       clientMac: Mac,
       apMac: Option[Mac],
       redirectUrl: String,
       ssid: String,
+      @sensitive(Sensitivity.Fingerprint)
       fingerprint: String,
       occurredAt: Instant)
 

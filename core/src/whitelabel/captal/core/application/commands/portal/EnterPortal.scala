@@ -9,6 +9,7 @@ import cats.syntax.functor.*
 import cats.syntax.traverse.*
 import whitelabel.captal.core.Op as CoreOp
 import whitelabel.captal.core.access.Event as AccessEvent
+import whitelabel.captal.core.annotations.{Sensitivity, sensitive}
 import whitelabel.captal.core.application.{Error, Event, Phase, RedirectField}
 import whitelabel.captal.core.device.{
   Device,
@@ -34,10 +35,12 @@ import whitelabel.captal.core.user
   * link shortener in front of the portal adds.
   */
 final case class Redirect(
+    @sensitive(Sensitivity.DeviceMac)
     clientMac: Option[String],
     apMac: Option[String],
     redirectUrl: String,
     ssid: String,
+    @sensitive(Sensitivity.Fingerprint)
     fingerprint: Option[String])
 
 /** Every load of the portal's page: a first arrival, a reload, a return, the way back from the
