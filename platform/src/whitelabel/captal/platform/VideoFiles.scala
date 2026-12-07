@@ -41,8 +41,25 @@ object VideoFiles:
   inline def openPlaybacksQuery = quote: (sessionIdParam: user.SessionId) =>
     query[VideoPlaybackRow].filter(p => p.sessionId == sessionIdParam && p.endedAt.isEmpty)
 
-  /** Records a playback on `fileUrl` only while it is the video's current file. Answers whether the
-    * playback is recorded, including by an earlier call with the same id.
+  /** What the trigger `video_playbacks_on_current_file` aborts an insert with when its file is not
+    * the video's current one. The driver passes it through in the commit's failure, which carries
+    * no code — so it is how a caller tells that failure from any other. Its migration,
+    * `V20261207055706__add_playbacks_current_file_check`, holds the same text: a migration cannot
+    * read this code, or its checksum would move with it.
+    */
+  val NotCurrent = "video_playbacks: the file is not its video's current one"
+
+  /** Records a playback on the video's file at `fileUrl`, which has to be its current one. When it
+    * is not, the trigger `video_playbacks_on_current_file` aborts the insert with [[NotCurrent]],
+    * and the transaction it is in with it: that is how a transaction says the file was replaced, as
+    * it reports no row counts. A URL that names none of the video's files fails before any insert,
+    * with [[NotCurrent]] too.
+    *
+    * The file is found by its URL as the handler runs and the insert waits for the commit, which is
+    * no window: a file keeps its URL, and whether it is still current is the trigger's to say, at
+    * the commit. A playback already recorded with the same id is left as it is: `ON CONFLICT (id)
+    * DO NOTHING` lets a repeated id go and nothing else, where `INSERT OR IGNORE` would also skip a
+    * row any other constraint refused.
     */
   def start(
       quill: QuillSqlite,
@@ -50,30 +67,19 @@ object VideoFiles:
       sessionId: user.SessionId,
       videoId: video.Id,
       fileUrl: String,
-      at: Instant): Task[Boolean] =
+      at: Instant): Task[Long] =
     import quill.*
-    val startedAt = stamp(at)
-    val session = sessionId.asString
-    val videoKey = videoId.asString
-    for
-      inserted <- run(
-        quote(
-          sql"""INSERT OR IGNORE INTO video_playbacks (id, session_id, file_id, started_at, ended_at)
-                SELECT ${lift(playbackId)}, ${lift(session)}, f.id, ${lift(startedAt)}, NULL
-                FROM video_files f
-                WHERE f.video_id = ${lift(videoKey)} AND f.url = ${lift(fileUrl)}
-                  AND f.deleted_at IS NULL
-                  AND f.confirmed_at = (
-                    SELECT MAX(c.confirmed_at) FROM video_files c
-                    WHERE c.video_id = f.video_id AND c.confirmed_at IS NOT NULL)""".as[Insert[
-            VideoPlaybackRow]]))
-      recorded <-
-        if inserted > 0 then
-          ZIO.succeed(true)
-        else
-          run(query[VideoPlaybackRow].filter(_.id == lift(playbackId)).map(_.id)).map(_.nonEmpty)
-    yield recorded
-    end for
+    run(
+      query[VideoFileRow]
+        .filter(f => f.videoId == lift(videoId) && f.url == lift(fileUrl))
+        .map(_.id))
+      .map(_.headOption)
+      .someOrFail(IllegalStateException(s"$NotCurrent: no file of it is at $fileUrl"))
+      .flatMap: fileId =>
+        run(
+          query[VideoPlaybackRow]
+            .insertValue(lift(VideoPlaybackRow(playbackId, sessionId, fileId, stamp(at), None)))
+            .onConflictIgnore(_.id))
   end start
 
   /** Ends a playback of this session; one already ended, or another session's, is left alone. */

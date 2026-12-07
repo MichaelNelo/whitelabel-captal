@@ -1,9 +1,18 @@
 package whitelabel.captal.api.suites
 
+import java.time.Instant
+import java.util.UUID
+
+import cats.data.NonEmptyChain
 import whitelabel.captal.api.TestFixtures
 import whitelabel.captal.api.TestHelpers.*
-import whitelabel.captal.core.application.Phase
-import whitelabel.captal.core.user
+import whitelabel.captal.core.application.{Error as AppError, Event, Flow, Phase}
+import whitelabel.captal.core.video.{Error as VideoError, Event as VideoEvent}
+import whitelabel.captal.core.{user, video}
+import whitelabel.captal.platform.eventhandlers.{TransactionalEventHandler, adaptError}
+import whitelabel.captal.platform.eventhandlers.portal.PlaybackHandler
+import whitelabel.captal.platform.schema.QuillSqlite
+import zio.ZIO
 import zio.test.*
 
 object VideoSuite:
@@ -140,6 +149,39 @@ object VideoSuite:
             stale.body.contains("StaleVideoFile"),
             current.code.isSuccess,
             playbacks.size == 1)
+        ,
+        test("a file replaced after the command read it, before the commit, cannot be started"):
+          // Driven at the event handler: nothing over HTTP lands between the command's read and the
+          // transaction it emits into.
+          for
+            _        <- TestFixtures.seedEmailSurvey
+            fixture  <- TestFixtures.seedAdvertiserWithVideoAndSurvey()
+            backend  <- testBackend
+            (_, url) <- servedVideo(backend, "between@example.com")
+            sessions <- TestFixtures.queryDbState.map(_.sessions)
+            _     <- TestFixtures.replaceFile(fixture.videoId, "https://cdn.example.com/newer.mp4")
+            quill <- ZIO.service[QuillSqlite]
+            sessionId <- ZIO.getOrFail(sessions.find(_.currentVideoId.contains(fixture.videoId)))
+            handler = TransactionalEventHandler(PlaybackHandler(), quill).adaptError(
+              PlaybackHandler.stale)
+            started = VideoEvent.PlaybackStarted(
+              video.PlaybackId(UUID.randomUUID),
+              sessionId.id,
+              fixture.videoId,
+              url,
+              Instant.now)
+            refused   <- handler.handle(List(Event.Video(started))).either
+            playbacks <- TestFixtures.getPlaybacks
+            errors = refused
+              .left
+              .toOption
+              .collect { case Flow.HandlerError(errors) =>
+                errors.toChain.toList
+              }
+          yield assertTrue(
+            errors.contains(
+              List(AppError.Video(NonEmptyChain.one(VideoError.StaleFile(fixture.videoId, url))))),
+            playbacks.isEmpty)
         ,
         test("a session cannot end another session's playback"):
           for

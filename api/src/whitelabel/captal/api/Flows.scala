@@ -20,7 +20,8 @@ import whitelabel.captal.platform.LocationRecovery
 import whitelabel.captal.platform.eventhandlers.{
   EventLogHandler,
   RecoveryHandler,
-  TransactionalEventHandler
+  TransactionalEventHandler,
+  adaptError
 }
 import whitelabel.captal.platform.eventhandlers.portal.{
   AnswerPersistenceHandler,
@@ -81,7 +82,9 @@ private[api] object Flows:
         .andThen(traces.dbEvents("SessionExpiration")(SessionExpirationHandler()))
         .andThen(traces.dbEvents("SurveyProgress")(SurveyProgressHandler()))
         .andThen(traces.dbEvents("Recovery")(RecoveryHandler()))
-      val transactional = TransactionalEventHandler(dbHandler, quill)
+        .andThen(traces.dbEvents("Playback")(PlaybackHandler()))
+      val transactional = TransactionalEventHandler(dbHandler, quill).adaptError(
+        PlaybackHandler.stale)
       val unifiAccess = UnifiAccessHandler(
         unifiFor(quill, currentLocation),
         unifiEnabled(quill, currentLocation),
@@ -89,11 +92,8 @@ private[api] object Flows:
         sessionService,
         unifiClient,
         jobQueue)
-      // Both run after the commit: a UniFi call failing must not undo the chain, and a playback
-      // has to see its own insert, which a transaction defers.
-      transactional
-        .andThen(traces.events("Playback")(PlaybackHandler(quill)))
-        .andThen(traces.events("UnifiAccess")(unifiAccess))
+      // After the commit: a UniFi call failing must not undo the chain.
+      transactional.andThen(traces.events("UnifiAccess")(unifiAccess))
 
   /** The UniFi controller of the served location's access point a session came through, read on
     * every call. Without a location (dev, standalone), or a session without an AP, there is none.

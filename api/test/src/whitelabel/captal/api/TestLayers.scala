@@ -97,7 +97,9 @@ object TestLayers:
         .andThen(SessionExpirationHandler())
         .andThen(SurveyProgressHandler())
         .andThen(RecoveryHandler())
-      val transactional = TransactionalEventHandler(dbHandler, quill)
+        .andThen(PlaybackHandler())
+      val transactional = TransactionalEventHandler(dbHandler, quill).adaptError(
+        PlaybackHandler.stale)
       // The production handler, with its HTTP transport swapped for TestUnifiClient.
       val unifiAccess = UnifiAccessHandler(
         _ => ZIO.some(testUnifi),
@@ -106,7 +108,7 @@ object TestLayers:
         sessionService,
         unifiClient,
         jobQueue)
-      transactional.andThen(PlaybackHandler(quill)).andThen(unifiAccess)
+      transactional.andThen(unifiAccess)
 
   private val answerEmailFlowLayer: ZLayer[
     SurveyRepository[Task] & UserRepository[Task] & EventHandler[Task, Event],
