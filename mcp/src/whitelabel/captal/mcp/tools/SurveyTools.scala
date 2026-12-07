@@ -36,6 +36,7 @@ import whitelabel.captal.core.survey.authoring.{
 }
 import whitelabel.captal.core.survey.question
 import whitelabel.captal.mcp.access.Auth
+import whitelabel.captal.mcp.flows.{ContentFlows, Queries}
 import whitelabel.captal.mcp.protocol.{McpSchema, ToolSchema}
 import whitelabel.captal.platform.repositories.SurveyAuthoringRepositoryQuill
 import whitelabel.captal.platform.{OperatorContext, SurveyCategory as StoredCategory}

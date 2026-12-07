@@ -5,8 +5,9 @@ import java.time.Instant
 import whitelabel.captal.core.application.queries.management.{RunReport, RunStatusQuery}
 import whitelabel.captal.core.operation.Run
 import whitelabel.captal.mcp.access.Tokens
+import whitelabel.captal.mcp.flows.Queries
+import whitelabel.captal.mcp.tools.DeployTools
 import whitelabel.captal.mcp.tools.DeployTools.given
-import whitelabel.captal.mcp.tools.{DeployTools, Queries}
 import whitelabel.captal.platform.operations.RunRecords
 import whitelabel.captal.platform.schema.QuillSqlite
 import zio.*

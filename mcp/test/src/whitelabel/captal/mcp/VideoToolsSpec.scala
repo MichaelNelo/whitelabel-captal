@@ -1,7 +1,8 @@
 package whitelabel.captal.mcp
 
 import whitelabel.captal.core.video.authoring.VideoRules
-import whitelabel.captal.mcp.tools.{PlaybackExpiry, VideoFileCollector, VideoTools}
+import whitelabel.captal.mcp.jobs.{PlaybackExpiry, VideoFileCollector}
+import whitelabel.captal.mcp.tools.VideoTools
 import whitelabel.captal.telemetry.Telemetry
 import zio.test.*
 

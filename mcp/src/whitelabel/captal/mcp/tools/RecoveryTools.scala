@@ -11,6 +11,7 @@ import whitelabel.captal.core.application.queries.management.{
 import whitelabel.captal.core.location.Slug
 import whitelabel.captal.core.recovery.{PolicyOverrides, PolicySetting}
 import whitelabel.captal.mcp.access.Auth
+import whitelabel.captal.mcp.flows.{ContentFlows, Queries}
 import whitelabel.captal.mcp.protocol.{McpSchema, ToolSchema}
 import whitelabel.captal.platform.OperatorContext
 import zio.*

@@ -1,6 +1,7 @@
 package whitelabel.captal.mcp.tools
 
 import com.jamesward.ziohttp.mcp.*
+import whitelabel.captal.mcp.flows.Queries
 import whitelabel.captal.mcp.resources.Readiness
 import zio.*
 

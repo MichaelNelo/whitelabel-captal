@@ -8,6 +8,7 @@ import whitelabel.captal.core.application.commands.management.{
 import whitelabel.captal.core.application.queries.management.{ListLocationsQuery, LocationSummary}
 import whitelabel.captal.core.location.{Location, LocationId, Slug, State}
 import whitelabel.captal.mcp.access.Auth
+import whitelabel.captal.mcp.flows.{LocationFlows, Queries}
 import whitelabel.captal.mcp.protocol.{McpSchema, ToolSchema}
 import whitelabel.captal.platform.OperatorContext
 import zio.*

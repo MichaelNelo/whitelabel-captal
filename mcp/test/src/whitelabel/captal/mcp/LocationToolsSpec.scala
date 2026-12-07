@@ -12,7 +12,8 @@ import whitelabel.captal.core.location.{
   Slug
 }
 import whitelabel.captal.mcp.aws.DeployTargets
-import whitelabel.captal.mcp.tools.{Commands, I18nTools, LocationFlows, LocationTools, UnifiTools}
+import whitelabel.captal.mcp.flows.LocationFlows
+import whitelabel.captal.mcp.tools.{Commands, I18nTools, LocationTools, UnifiTools}
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.schema.given
 import whitelabel.captal.platform.{

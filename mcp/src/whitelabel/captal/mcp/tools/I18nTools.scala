@@ -12,6 +12,7 @@ import whitelabel.captal.core.application.queries.management.{
 }
 import whitelabel.captal.core.i18n.{I18n, I18nSchema, TranslationEntry}
 import whitelabel.captal.mcp.access.Auth
+import whitelabel.captal.mcp.flows.{ContentFlows, Queries}
 import whitelabel.captal.mcp.protocol.{McpSchema, ToolSchema}
 import whitelabel.captal.platform.OperatorContext
 import zio.*

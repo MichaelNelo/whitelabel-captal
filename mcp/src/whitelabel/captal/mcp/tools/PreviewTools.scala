@@ -3,6 +3,7 @@ package whitelabel.captal.mcp.tools
 import com.jamesward.ziohttp.mcp.*
 import whitelabel.captal.core.application.queries.management.{LocationPreview, PreviewLocationQuery}
 import whitelabel.captal.mcp.apps.PreviewUi
+import whitelabel.captal.mcp.flows.Queries
 import whitelabel.captal.mcp.protocol.{McpSchema, ToolSchema}
 import zio.*
 import zio.schema.annotation.description

@@ -16,6 +16,7 @@ import whitelabel.captal.core.application.queries.management.{
 }
 import whitelabel.captal.core.survey.AdvertiserId
 import whitelabel.captal.mcp.access.Auth
+import whitelabel.captal.mcp.flows.{ContentFlows, Queries}
 import whitelabel.captal.mcp.protocol.{McpSchema, ToolSchema}
 import whitelabel.captal.platform.OperatorContext
 import zio.*

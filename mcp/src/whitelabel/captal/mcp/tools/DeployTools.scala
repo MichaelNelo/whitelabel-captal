@@ -16,6 +16,7 @@ import whitelabel.captal.core.operation.{Operation, RunId}
 import whitelabel.captal.mcp.access.{Auth, Tokens}
 import whitelabel.captal.mcp.apps.{RunRoutes, RunTicket, RunUi}
 import whitelabel.captal.mcp.aws.InfraStore
+import whitelabel.captal.mcp.flows.{OperationFlows, Queries}
 import whitelabel.captal.mcp.protocol.{McpSchema, ToolSchema}
 import whitelabel.captal.platform.aws.AssetStore
 import whitelabel.captal.platform.locks.LockUnavailable

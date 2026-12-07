@@ -11,7 +11,8 @@ import whitelabel.captal.core.application.queries.management.{
   SurveySummaryReport
 }
 import whitelabel.captal.mcp.apps.{PreviewUi, RunUi, UnifiUi, UploadUi, UploadUiSource}
-import whitelabel.captal.mcp.tools.{AdvertiserTools, Commands, Queries, SurveyTools, VideoTools}
+import whitelabel.captal.mcp.flows.Queries
+import whitelabel.captal.mcp.tools.{AdvertiserTools, Commands, SurveyTools, VideoTools}
 import whitelabel.captal.platform.aws.{Asset, AssetStore}
 import zio.*
 import zio.schema.codec.JsonCodec as SchemaJsonCodec

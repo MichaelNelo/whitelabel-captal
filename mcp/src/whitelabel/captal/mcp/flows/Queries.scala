@@ -1,4 +1,4 @@
-package whitelabel.captal.mcp.tools
+package whitelabel.captal.mcp.flows
 
 import whitelabel.captal.core.application.queries.Query
 import whitelabel.captal.core.application.queries.portal.{OpenPlaybackReport, OpenPlaybacksQuery}

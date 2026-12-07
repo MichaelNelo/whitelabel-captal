@@ -6,27 +6,29 @@ import whitelabel.captal.core.i18n.{I18n, I18nSchema}
 import whitelabel.captal.mcp.apps.UploadUiSource
 import whitelabel.captal.mcp.aws.InfraStore
 import whitelabel.captal.mcp.protocol.{Skill, Skills, SkillsExtension, ToolSchema}
+import whitelabel.captal.mcp.flows.{
+  AssetFlows,
+  ContentFlows,
+  LocationFlows,
+  OperationFlows,
+  Queries,
+  VideoFlows
+}
 import whitelabel.captal.mcp.resources.{EntityResources, Readiness}
 import whitelabel.captal.mcp.tools.{
   AdvertiserTools,
-  AssetFlows,
   AssetTools,
-  ContentFlows,
   DeployTools,
   I18nTools,
-  LocationFlows,
   LocationTools,
-  OperationFlows,
   PreviewTools,
   Prompts,
-  Queries,
   RecoveryTools,
   SkillTools,
   SurveyTools,
   TermsTools,
   TokenTools,
   UnifiTools,
-  VideoFlows,
   VideoTools
 }
 import whitelabel.captal.platform.OperatorContext

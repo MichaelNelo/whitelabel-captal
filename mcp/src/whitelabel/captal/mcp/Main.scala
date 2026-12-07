@@ -10,27 +10,28 @@ import whitelabel.captal.mcp.protocol.{Skills, SkillsExtension}
 import whitelabel.captal.mcp.resources.Readiness
 import whitelabel.captal.mcp.tools.{
   AdvertiserTools,
-  AssetFlows,
   AssetTools,
-  ContentFlows,
   DeployTools,
   I18nTools,
-  LocationFlows,
   LocationTools,
-  OperationFlows,
-  OperationRunner,
   PreviewTools,
-  Queries,
   RecoveryTools,
   SkillTools,
   SurveyTools,
   TermsTools,
   TokenTools,
   UnifiTools,
-  VideoFileCollector,
-  VideoFlows,
   VideoTools
 }
+import whitelabel.captal.mcp.flows.{
+  AssetFlows,
+  ContentFlows,
+  LocationFlows,
+  OperationFlows,
+  Queries,
+  VideoFlows
+}
+import whitelabel.captal.mcp.jobs.{OperationRunner, VideoFileCollector}
 import whitelabel.captal.platform.OperatorContext
 import whitelabel.captal.platform.aws.AssetStore
 import whitelabel.captal.platform.locks.{DistributedLock, Redlock}

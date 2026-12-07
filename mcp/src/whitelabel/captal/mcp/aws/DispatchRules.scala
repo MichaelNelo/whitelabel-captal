@@ -21,7 +21,7 @@ import software.amazon.awssdk.services.elasticloadbalancingv2.model.{
 import whitelabel.captal.core.application.queries.management.{DispatchQuery, DispatchRoute}
 import whitelabel.captal.core.device.Mac
 import whitelabel.captal.core.location.{Destination, RedirectTarget}
-import whitelabel.captal.mcp.tools.Queries
+import whitelabel.captal.mcp.flows.Queries
 import zio.*
 
 /** The portal dispatcher: a rule on the load balancer's HTTP listener per access point's MAC, which

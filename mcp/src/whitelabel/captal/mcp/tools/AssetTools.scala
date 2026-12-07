@@ -11,6 +11,7 @@ import whitelabel.captal.core.application.queries.management.{
   StylesOfQuery
 }
 import whitelabel.captal.mcp.access.Auth
+import whitelabel.captal.mcp.flows.{AssetFlows, Queries}
 import whitelabel.captal.mcp.protocol.{CssSchema, McpSchema, ToolSchema}
 import whitelabel.captal.platform.OperatorContext
 import zio.*

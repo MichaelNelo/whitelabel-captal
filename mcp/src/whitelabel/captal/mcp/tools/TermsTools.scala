@@ -9,6 +9,7 @@ import whitelabel.captal.core.application.commands.management.{
 import whitelabel.captal.core.application.queries.management.{TermsInForceQuery, TermsReport}
 import whitelabel.captal.core.terms.TermsTranslation
 import whitelabel.captal.mcp.access.Auth
+import whitelabel.captal.mcp.flows.{ContentFlows, Queries}
 import whitelabel.captal.mcp.protocol.{McpSchema, ToolSchema}
 import whitelabel.captal.platform.OperatorContext
 import zio.*

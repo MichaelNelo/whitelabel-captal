@@ -18,6 +18,7 @@ import whitelabel.captal.core.application.queries.management.{
 import whitelabel.captal.core.location.{AccessPoint, Controller, ControllerId, SettingsChange}
 import whitelabel.captal.mcp.access.{Auth, Tokens}
 import whitelabel.captal.mcp.apps.{UiRoutes, UiTicket, UnifiUi}
+import whitelabel.captal.mcp.flows.{LocationFlows, Queries}
 import whitelabel.captal.mcp.protocol.{McpSchema, ToolSchema}
 import whitelabel.captal.platform.OperatorContext
 import whitelabel.captal.platform.schema.QuillSqlite

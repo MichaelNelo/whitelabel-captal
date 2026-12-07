@@ -33,6 +33,8 @@ import whitelabel.captal.core.video.VideoType
 import whitelabel.captal.core.video.authoring.{Error as VideoError, FileId, VideoKind}
 import whitelabel.captal.mcp.access.Auth
 import whitelabel.captal.mcp.apps.UploadUi
+import whitelabel.captal.mcp.flows.{Queries, VideoFlows}
+import whitelabel.captal.mcp.jobs.VideoFileCollector
 import whitelabel.captal.mcp.protocol.{McpSchema, ToolSchema}
 import whitelabel.captal.platform.aws.AssetStore
 import whitelabel.captal.platform.schema.QuillSqlite

@@ -8,7 +8,7 @@ import whitelabel.captal.core.application.queries.Query
 import whitelabel.captal.core.application.queries.management.{RunReport, RunStatusQuery}
 import whitelabel.captal.core.operation.Run
 import whitelabel.captal.mcp.apps.{RunFeed, RunRoutes}
-import whitelabel.captal.mcp.tools.Queries
+import whitelabel.captal.mcp.flows.Queries
 import whitelabel.captal.platform.operations.RunRecords
 import zio.*
 import zio.test.*

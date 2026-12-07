@@ -2,8 +2,9 @@ package whitelabel.captal.mcp.apps
 
 import com.jamesward.ziohttp.mcp.*
 import whitelabel.captal.core.application.queries.management.VideoOfQuery
+import whitelabel.captal.mcp.flows.Queries
 import whitelabel.captal.mcp.protocol.ToolSchema
-import whitelabel.captal.mcp.tools.{Commands, Queries}
+import whitelabel.captal.mcp.tools.Commands
 import whitelabel.captal.platform.aws.AssetStore
 import zio.*
 

@@ -6,8 +6,9 @@ import whitelabel.captal.core.application.queries.management.{
   ReadinessReport,
   ReadinessStep
 }
+import whitelabel.captal.mcp.flows.Queries
 import whitelabel.captal.mcp.protocol.{McpSchema, ToolSchema}
-import whitelabel.captal.mcp.tools.{Commands, Queries}
+import whitelabel.captal.mcp.tools.Commands
 import zio.*
 import zio.schema.annotation.description
 import zio.schema.{DeriveSchema, Schema}

@@ -11,7 +11,8 @@ import whitelabel.captal.core.application.queries.management.{AccessPointsOfQuer
 import whitelabel.captal.core.device.Mac
 import whitelabel.captal.core.location.{ControllerChoice, ControllerId, Secret, SettingsChange}
 import whitelabel.captal.mcp.access.Tokens
-import whitelabel.captal.mcp.tools.{Commands, LocationFlows, Queries, Refusals}
+import whitelabel.captal.mcp.flows.{LocationFlows, Queries}
+import whitelabel.captal.mcp.tools.{Commands, Refusals}
 import whitelabel.captal.platform.aws.AssetStore
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.{Operator, OperatorContext}
