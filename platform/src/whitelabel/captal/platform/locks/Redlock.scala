@@ -113,6 +113,11 @@ object Redlock:
       scope: Scope):
     /** Each attempt in a scope of its own, closed when it fails, so attempts at an instance that is
       * down leave nothing open behind them.
+      *
+      * Built interruptible, whoever asks: the connection's own fibers take the region they are
+      * forked in, and the first ask can come from a lock's acquiring, which is uninterruptible — a
+      * bracket's. Fibers forked there could never be interrupted, and the scope that closes them
+      * would wait on them for good.
       */
     def client: Task[Redis] = connected.modifyZIO:
       case Some(redis) =>
@@ -120,10 +125,11 @@ object Redlock:
       case None =>
         for
           attempt <- scope.fork
-          redis   <-
-          (ZLayer.succeed(CodecSupplier.utf8) ++ ZLayer.succeed(config) >>> Redis.singleNode)
-            .build
-            .provideEnvironment(ZEnvironment(attempt))
+          redis   <- ZIO
+            .interruptible(
+              (ZLayer.succeed(CodecSupplier.utf8) ++ ZLayer.succeed(config) >>> Redis.singleNode)
+                .build
+                .provideEnvironment(ZEnvironment(attempt)))
             .map(_.get[Redis])
             .timeoutFail(
               new java.util.concurrent.TimeoutException(s"no connection within $ConnectTimeout"))(
