@@ -33,10 +33,15 @@ object Telemetry:
   val noop: ULayer[Tracing] = ZLayer.scoped(make(api.OpenTelemetry.noop(), "noop"))
 
   /** Tracing for `scope` over an SDK built elsewhere: a test's, exporting to memory. */
-  def make(openTelemetry: api.OpenTelemetry, scope: String): URIO[Scope, Tracing] = FiberRef
-    .make(Context.root())
-    .map(current =>
-      Tracing(openTelemetry.getTracer(scope), current, W3CTraceContextPropagator.getInstance()))
+  def make(openTelemetry: api.OpenTelemetry, scope: String): URIO[Scope, Tracing] =
+    for
+      current <- FiberRef.make(Context.root())
+      work    <- FiberRef.make(Option.empty[Tracing.Work])
+    yield Tracing(
+      openTelemetry.getTracer(scope),
+      current,
+      work,
+      W3CTraceContextPropagator.getInstance())
 
   def span[R, E, A](
       name: String,

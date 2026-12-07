@@ -5,6 +5,7 @@ import java.time.Instant
 import scala.jdk.CollectionConverters.*
 
 import io.opentelemetry.api.common.Attributes
+import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.sdk.OpenTelemetrySdk
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
 import io.opentelemetry.sdk.trace.SdkTracerProvider
@@ -23,7 +24,7 @@ import whitelabel.captal.core.user
 import whitelabel.captal.core.user.Event as UserEvent
 import whitelabel.captal.platform.traces.traceSchemas.given
 import whitelabel.captal.platform.traces.{Pseudonyms, SpanPayload, Traces}
-import whitelabel.captal.telemetry.Telemetry
+import whitelabel.captal.telemetry.{Telemetry, Tracing}
 import zio.*
 import zio.interop.catz.*
 import zio.schema.Schema
@@ -66,8 +67,13 @@ object TracesSpec extends ZIOSpecDefault:
     occurredAt = now
   )
 
-  /** Spans of `effect`, run with `Traces` over an SDK that exports to memory. */
-  private def traced(effect: Traces => Task[Unit]) =
+  /** Spans of `effect`, run with `Traces` over an SDK that exports to memory, at `location`. */
+  private def traced(effect: Traces => Task[Unit], location: Option[String] = None) = tracedWith(
+    (_, traces) => effect(traces),
+    location)
+
+  /** The same, with the `Tracing` the traces write through. */
+  private def tracedWith(effect: (Tracing, Traces) => Task[Unit], location: Option[String] = None) =
     ZIO.scoped:
       val exporter = InMemorySpanExporter.create()
       val sdk = OpenTelemetrySdk
@@ -80,7 +86,7 @@ object TracesSpec extends ZIOSpecDefault:
         .build()
       for
         tracing <- Telemetry.make(sdk, "test")
-        _       <- effect(Traces(tracing, pseudonyms))
+        _       <- effect(tracing, Traces(tracing, pseudonyms, location))
       yield exporter.getFinishedSpanItems.asScala.toList
 
   def spec =
@@ -212,10 +218,48 @@ object TracesSpec extends ZIOSpecDefault:
           val byName = spans.map(span => span.getName -> span).toMap
           val command = asMap(byName("command Finish").getAttributes)
           assertTrue(
-            byName.keySet == Set("flow Finish", "command Finish"),
+            // Begun by nothing else, it begins its own work, named after it.
+            byName.keySet == Set("Finish", "flow Finish", "command Finish"),
+            byName("flow Finish").getParentSpanId == byName("Finish").getSpanId,
             byName("command Finish").getParentSpanId == byName("flow Finish").getSpanId,
             command("command.type") == "FinishCommand",
             command("command.payload.occurredAt") == now.toString
           )
+      ,
+      test("the request a flow runs in is named after its use case and location, not its endpoint"):
+        val finish: Handler.Aux[Task, FinishCommand, Unit] =
+          new Handler[Task, FinishCommand]:
+            type Result = Unit
+            def handle(command: FinishCommand): Task[Op[Unit]] = ZIO.succeed(CoreOp.pure(()))
+        val nothing = EventHandler.cases[Task, Event](PartialFunction.empty)
+        tracedWith(
+          (tracing, traces) =>
+            tracing.continuing(Map.empty, "POST /plaza/api/finish", SpanKind.SERVER)(
+              traces(finish, nothing).execute(FinishCommand(now)) *>
+                // A second flow in the same request leaves the name the first gave it.
+                traces(finish, nothing).execute(FinishCommand(now))),
+          location = Some("plaza")
+        ).map: spans =>
+          val roots = spans.filter(span => !span.getParentSpanContext.isValid)
+          assertTrue(
+            roots.map(_.getName) == List("Finish @ plaza"),
+            spans.count(_.getName == "flow Finish") == 2,
+            spans
+              .filter(_.getName == "flow Finish")
+              .forall(_.getParentSpanId == roots.head.getSpanId)
+          )
+      ,
+      test("a backoffice command is named after the location its slug names"):
+        val slug = Slug.unsafe("plaza")
+        val require: Handler.Aux[Task, management.RequireFingerprintCommand, Unit] =
+          new Handler[Task, management.RequireFingerprintCommand]:
+            type Result = Unit
+            def handle(command: management.RequireFingerprintCommand): Task[Op[Unit]] = ZIO.succeed(
+              CoreOp.pure(()))
+        val nothing = EventHandler.cases[Task, Event](PartialFunction.empty)
+        traced(traces =>
+          traces(require, nothing).execute(management.RequireFingerprintCommand(slug, true, now)))
+          .map: spans =>
+            assertTrue(spans.exists(_.getName == "RequireFingerprint @ plaza"))
     )
 end TracesSpec

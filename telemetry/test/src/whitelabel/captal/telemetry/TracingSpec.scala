@@ -16,14 +16,16 @@ import zio.test.*
 object TracingSpec extends ZIOSpecDefault:
 
   /** A tracer whose spans land in `exporter` as each one ends. */
-  private def tracing(exporter: InMemorySpanExporter) = FiberRef
-    .make(Context.root())
-    .map: current =>
+  private def tracing(exporter: InMemorySpanExporter) =
+    for
+      current <- FiberRef.make(Context.root())
+      work    <- FiberRef.make(Option.empty[Tracing.Work])
+    yield
       val provider = SdkTracerProvider
         .builder()
         .addSpanProcessor(SimpleSpanProcessor.create(exporter))
         .build()
-      Tracing(provider.get("test"), current, W3CTraceContextPropagator.getInstance())
+      Tracing(provider.get("test"), current, work, W3CTraceContextPropagator.getInstance())
 
   private def finished(exporter: InMemorySpanExporter): Map[String, SpanData] =
     exporter.getFinishedSpanItems.asScala.map(span => span.getName -> span).toMap

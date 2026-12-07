@@ -1,6 +1,6 @@
 package whitelabel.captal.platform.traces
 
-import io.opentelemetry.api.common.Attributes
+import io.opentelemetry.api.common.{AttributeKey, Attributes}
 import whitelabel.captal.core.application.commands.{Handler, Op}
 import whitelabel.captal.core.application.{Event, EventHandler, Flow}
 import whitelabel.captal.platform.eventhandlers.DbEventHandler
@@ -12,6 +12,10 @@ import zio.schema.Schema
 
 /** A command's execution as a trace shows it:
   *
+  *   - the span its request or message began with named `<Command> @ <location>`, after the use
+  *     case it is rather than the endpoint it came in through — the first flow in it names it — or,
+  *     for a job of the process's own, a span of its own so named. The location is the command's
+  *     `slug`, when it has one, or the process's own, `location`;
   *   - `flow <Command>` around all of it;
   *   - inside, `command <Command>` around what decided it — the handler and the reads it made —
   *     with the command as its attributes, `command.type` and `command.payload.*`;
@@ -22,7 +26,7 @@ import zio.schema.Schema
   * What the trace shows of a value comes from its schema ([[traceSchemas]], [[SpanPayload]]), a
   * sensitive one as a pseudonym ([[Pseudonyms]]).
   */
-final class Traces(tracing: Tracing, pseudonyms: Pseudonyms):
+final class Traces(tracing: Tracing, pseudonyms: Pseudonyms, location: Option[String]):
 
   /** `Flow(handler, eventHandler)`, traced: the flow in its span, the handler in its own. */
   def apply[C: Schema, R](
@@ -30,12 +34,21 @@ final class Traces(tracing: Tracing, pseudonyms: Pseudonyms):
       eventHandler: EventHandler[Task, Event]): Flow.Aux[Task, C, R] = flow(
     Flow(command(handler), eventHandler))
 
-  /** Every execution of `flow` in a span `flow <Command>`. */
+  /** Every execution of `flow` in a span `flow <Command>`, in work named after it. */
   def flow[C, R](flow: Flow.Aux[Task, C, R])(using schema: Schema[C]): Flow.Aux[Task, C, R] =
     val name = Traces.commandName(schema)
     new Flow[Task, C]:
       type Result = R
-      def execute(command: C): Task[R] = tracing.span(s"flow $name")(flow.execute(command))
+      def execute(command: C): Task[R] =
+        val where = slugOf(schema, command).orElse(location)
+        tracing.naming(where.fold(name)(at => s"$name @ $at"))(
+          tracing.span(s"flow $name")(flow.execute(command)))
+
+  /** The command's `slug`, as its trace shows it: the location a backoffice command is about. */
+  private def slugOf[C](schema: Schema[C], command: C): Option[String] = Option(
+    SpanPayload
+      .attributes("command", schema, command, pseudonyms)
+      .get(AttributeKey.stringKey("command.slug")))
 
   /** Every command `handler` decides in a span `command <Command>`, with the command's fields. */
   def command[C, R](handler: Handler.Aux[Task, C, R])(using
@@ -84,14 +97,19 @@ final class Traces(tracing: Tracing, pseudonyms: Pseudonyms):
 end Traces
 
 object Traces:
-  /** Under the pseudonym key of the environment ([[Pseudonyms.fromEnvironment]]). */
-  val layer: URLayer[Tracing, Traces] = ZLayer.fromFunction((tracing: Tracing) =>
-    Traces(tracing, Pseudonyms.fromEnvironment))
+  /** Under the pseudonym key of the environment ([[Pseudonyms.fromEnvironment]]), at the location
+    * `LOCATION_SLUG` names, which a location's API has and the backoffice does not.
+    */
+  val layer: URLayer[Tracing, Traces] = ZLayer:
+    for
+      tracing  <- ZIO.service[Tracing]
+      location <- System.env("LOCATION_SLUG").orDie.map(_.map(_.trim).filter(_.nonEmpty))
+    yield Traces(tracing, Pseudonyms.fromEnvironment, location)
 
   /** Traces that record nothing, for tests and for wiring that needs one to exist. */
   val noop: ULayer[Traces] =
     Telemetry.noop >>>
-      ZLayer.fromFunction((tracing: Tracing) => Traces(tracing, Pseudonyms.withoutKey))
+      ZLayer.fromFunction((tracing: Tracing) => Traces(tracing, Pseudonyms.withoutKey, None))
 
   /** `EnterPortalCommand` as `EnterPortal`: the span's verb already says it is a command. */
   private def commandName(schema: Schema[?]): String = SpanPayload
