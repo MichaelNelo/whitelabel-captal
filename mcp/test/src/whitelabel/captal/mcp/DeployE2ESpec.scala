@@ -90,8 +90,6 @@ import zio.schema.Schema
 import zio.schema.codec.JsonCodec
 import zio.test.*
 
-import QuillArrow.->
-
 /** One location taken from an empty database to a portal standing up in AWS, driven as a client.
   *
   * Every other spec here covers one tool against one store. This covers the sequence an operator

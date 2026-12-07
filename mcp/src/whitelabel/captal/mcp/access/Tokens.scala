@@ -7,11 +7,9 @@ import java.util.{Base64, UUID}
 
 import com.jamesward.ziohttp.mcp.auth.OauthScope
 import io.getquill.*
-import whitelabel.captal.mcp.{QuillArrow, Writes}
+import whitelabel.captal.mcp.Writes
 import whitelabel.captal.platform.schema.QuillSqlite
 import zio.*
-
-import QuillArrow.->
 
 /** Operator tokens, in the database and issued by a tool.
   *

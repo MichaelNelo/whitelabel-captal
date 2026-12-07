@@ -26,8 +26,6 @@ import whitelabel.captal.platform.{
 import zio.*
 import zio.test.*
 
-import QuillArrow.->
-
 /** LocationTools against rqlite. `locations.slug` is UNIQUE and enforced, so what these pin is the
   * diagnosis the Scala pre-check adds, not the integrity.
   *

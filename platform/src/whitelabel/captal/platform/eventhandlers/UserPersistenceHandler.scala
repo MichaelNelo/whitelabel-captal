@@ -68,7 +68,10 @@ object UserPersistenceHandler:
             yield ()
       end handle
 
-  /** Seen together again only moves `last_seen_at`. */
+  /** Seen together again only moves `last_seen_at`, to the value lifted rather than read back from
+    * `excluded`: Quill 4.9.0 names `excluded`'s column by the field, `EXCLUDED.lastSeenAt`, which
+    * no table has.
+    */
   private def link(quill: QuillSqlite, event: DeviceEvent.DeviceLinked): Task[Unit] =
     import quill.*
     val seenAt = event.occurredAt.toString
@@ -76,7 +79,7 @@ object UserPersistenceHandler:
     run(
       query[DeviceUserRow]
         .insertValue(lift(row))
-        .onConflictUpdate(_.deviceId, _.userId)((t, e) => t.lastSeenAt -> e.lastSeenAt)).unit
+        .onConflictUpdate(_.deviceId, _.userId)((t, _) => t.lastSeenAt -> lift(seenAt))).unit
 
   private def toUserRow(
       event: UserEvent.UserCreated,

@@ -7,8 +7,13 @@ import mill.*, scalalib.*, scalafmt.*, scalajslib.*
 // Base traits
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Scala 3.10, every module. What forces it is `zio-http-mcp` 0.10.0's TASTy, which no older compiler
+// reads, and a module can only depend on TASTy as old as its own compiler. Quill parses `->` on it
+// from 4.9.0.
+val ScalaVersion = "3.10.0"
+
 trait BaseModule extends ScalaModule with ScalafmtModule with ScalafixModule:
-  def scalaVersion = "3.8.0"
+  def scalaVersion = ScalaVersion
   def scalacOptions = Seq("-Wunused:imports,locals,explicits,implicits")
 
   /** Every jar's `META-INF/services` registrations in the assembly, one per line, where Mill's
@@ -20,8 +25,9 @@ trait BaseModule extends ScalaModule with ScalafmtModule with ScalafixModule:
     super.assemblyRules :+ Assembly.Rule.AppendPattern("META-INF/services/.*", "\n")
 
 trait BaseJSModule extends ScalaJSModule with ScalafmtModule with ScalafixModule:
-  def scalaVersion = "3.8.0"
-  def scalaJSVersion = "1.20.1"
+  def scalaVersion = ScalaVersion
+  // The oldest that links Scala 3.10's library, which is built with Scala.js 1.22.
+  def scalaJSVersion = "1.22.0"
   def scalacOptions = Seq("-Wunused:imports,locals,explicits,implicits")
 
 /** A module's release: the tag git-cliff computes for it, and the one it was last released under.

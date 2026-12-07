@@ -10,10 +10,6 @@ import millbuild.*
 // ─────────────────────────────────────────────────────────────────────────────
 
 object `package` extends BaseModule:
-  // The backoffice's: the steps call its tools with its own request types.
-  def scalaVersion = "3.10.0"
-  def scalafixConfig = Task(Some(build.mcp.moduleDir / ".scalafix.conf"))
-
   def moduleDeps = Seq(build.mcp)
 
   def mvnDeps = Seq(

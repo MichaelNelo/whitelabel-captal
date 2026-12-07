@@ -6,15 +6,9 @@ import millbuild.*
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MCP: backoffice server. Its own deployable, not linked into `api`.
-//
-// Scala 3.10 may depend on the 3.8.0 modules, but they cannot depend on it (TASTy).
 // ─────────────────────────────────────────────────────────────────────────────
 
 object `package` extends BaseModule with Released:
-  // Pinned to what zio-http-mcp 0.10.0 is built with. Breaks Quill; see `QuillArrow`.
-  def scalaVersion = "3.10.0"
-  // Own config: scalafix refuses `removeUnused` on 3.10. `mcp.test` must set it too.
-  def scalafixConfig = Task(Some(moduleDir / ".scalafix.conf"))
 
   /** The entry point of the assembly. Two `ZIOAppDefault`s exist (`Main`, `McpMigrate`), so it must be explicit.
     */
@@ -280,8 +274,6 @@ object `package` extends BaseModule with Released:
       mvn"dev.zio::zio-http-testkit:3.11.6"
     )
     def testFramework = "zio.test.sbt.ZTestFramework"
-    // The same exception the module itself takes; see `mcp.scalafixConfig`.
-    def scalafixConfig = build.mcp.scalafixConfig
 
     /** The published client bundle, copied in as a test resource for `UploadUiSpec`.
       */
