@@ -72,6 +72,15 @@ Once a backup exists, `false` is the correct value: the task should die rather t
 database. Settling it means booting empty only when no backup exists, and failing when one exists
 and cannot be restored.
 
+== OpenObserve in production
+
+Decided on 2026-12-12, for the release after the one that brings the traces:
+`enable_openobserve = true` in `terraform/environments/prod/terraform.tfvars`. The apply creates
+`modules/openobserve` — its task, bucket, file system and secrets — destroys Jaeger, and points every
+service at OpenObserve with its credentials; a release moves the locations the same way. EFS has
+never run here, since LocalStack's licence has none, so production is its first mount. The UI is
+reached from the tailnet, as Jaeger's is.
+
 == Production has no pseudonym key
 
 `TRACE_PSEUDONYM_KEY` is set by no module (xref:../tracing.adoc[Tracing]), so every sensitive value
@@ -82,17 +91,41 @@ not show as one. It belongs in the API's and the backoffice's task definitions a
 == Logs go to CloudWatch, apart from their traces
 
 Every task logs through `awslogs` (`mcp/aws/Deploy.scala` for the locations, the modules for the
-rest), and a log line does not carry the trace it was written in. Sending the logs over OTLP, with
-the `trace_id` of the fiber's current span (`Tracing`'s `FiberRef`), puts them next to their traces;
-then the log groups can go.
+rest), the cluster has Container Insights on, and a log line does not carry the trace it was written
+in. Agreed on 2026-12-12, once OpenObserve runs in production:
 
-== Global Accelerator can go
+* *The API, the backoffice and the relay* send their logs over OTLP, with the `trace_id` of the
+  fiber's current span (`Tracing`'s `FiberRef`). For a failed start to reach it too, the SDK is the
+  first thing each process builds — today the API's `Main` runs `Migrate.run` before its layers,
+  `Telemetry.layer` among them — with SLF4J and JUL bridged to it, since Flyway, Quill, Netty and
+  the AWS SDK log through them, and flushed before the process exits.
+* *rqlite, Redis and the Tailscale proxy*, which speak no OTLP, through Fargate's `splunk` log driver
+  to OpenObserve's Splunk-compatible endpoint (`/services/collector`), which needs no sidecar.
+  Unverified: whether OpenObserve takes the `/1.0` suffix Docker's driver adds to that path (known
+  from the driver's source, not its documentation); whether Fargate honours
+  `splunk-verify-connection = false`, without which a container does not start while OpenObserve is
+  down; the token passed in `secretOptions`; and the driver resolving OpenObserve's Cloud Map name.
+* *OpenObserve's own logs* stay in CloudWatch, where they are when it is down. A container may also
+  have no log driver at all (`logConfiguration` is optional), and then its output is kept nowhere.
+* *Container Insights* goes.
 
-It exists to give the controllers' External Portal a static IPv4 in front of the ALB's HTTP
-listener (`terraform/main.tf`, `enable_global_accelerator`). The UniFi gateway takes a hostname
-instead, so a stable DNS name for that listener is enough, and the MAC rules stay as they are.
-Settling it: the name, the controllers pointed at it, then `enable_global_accelerator = false` in
-production.
+Then the other log groups go, with the group the backoffice creates for each location and its
+`LocationLogs` permissions.
+
+== Global Accelerator goes
+
+Decided on 2026-12-12. It gives the controllers' External Portal a static IPv4 in front of the ALB's
+HTTP listener (`terraform/main.tf`, `enable_global_accelerator`, on by default). The UniFi gateway
+can take a hostname instead, as found on a controller, though `unifi.adoc` still says the field
+validates IPv4 only. The ALB is internet-facing with port 80 open, and the MAC rules stay as they
+are. In this order, so that no venue loses its portal:
+
+. A name for the ALB in the domain's zone (`modules/route53`), an alias record.
+. Every controller pointed at the name, and checked: a guest not yet authorized reaches the portal.
+  The gateway lets such a guest reach the portal's address only, and the ALB's addresses change
+  where the accelerator's do not, so the gateway has to follow the name.
+. `enable_global_accelerator = false`, then the module, its outputs, and what documents it:
+  `unifi.adoc`, `infrastructure.adoc`, the comment on `DeployTargets.dispatchListenerArn`.
 
 == The backoffice's runner queries outside any trace
 
