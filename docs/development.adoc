@@ -458,10 +458,13 @@ packages and environment variables take effect. Without it, commands that assume
 * **`api.dev` needs a location row before it will start.** Covered above — worth repeating here
 because the failure is `LocationNotFound` during layer construction, deep in the process log the task
 prints, with no hint that the fix is "create a location first".
-* **The editor runs the test fixtures.** Metals imports the build through Mill's BSP server, with its
-own output folder (`.bsp/out`), and on an import it evaluates the test modules' `forkEnv` — which
-starts the test databases and LocalStack and applies the local configuration. Expect them to start
-after an edit to the build, without a `mill` command.
+* **A suite the editor runs in a JVM of its own has no fixtures.** Metals imports the build through
+Mill's BSP server, with its own output folder (`.bsp/out`), and on an import it evaluates every test
+module's environment (`allForkEnv`). The test databases, Redis and LocalStack are therefore not in
+it: `api.test` and `mcp.test` (`FixtureTests` in `mill-build`) start them and add what names them
+(`fixtureEnv`) only when Mill runs their tests. A suite the editor runs through Mill gets them; one it
+runs or debugs in a JVM it starts with the reported environment does not, and fails to reach its
+database.
 * **Changing `ENVIRONMENT` needs a clean rebuild of one generated file.** `client.generatedSources`
 writes `BuildInfo.scala` (which drives `isDevMode`, and therefore the dev reset button in
 `ReadyView`) from the `ENVIRONMENT` variable, but the task is cached against its own normal inputs,

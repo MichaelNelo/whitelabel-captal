@@ -939,7 +939,8 @@ rule are in `incidents.adoc`, section "The Mill build".
   on a shared database counts what every other spec wrote. Migrations run once per container, through
   `Migrate` and `McpMigrate`, never through a Flyway built in the test (see "Concurrent migrations" in
   `incidents.adoc`).
-* **Test fixtures stand in for configuration deliberately** (`forkEnv` in `mcp/package.mill`).
+* **Test fixtures stand in for configuration deliberately** (`forkEnv` and `fixtureEnv` in
+  `mcp/package.mill`).
   `PUBLIC_BASE_URL` is `https://portal.test`. `UNIFI_PROXY_URL` stands in for the Tailscale proxy output
   the local configuration does not have. The end-to-end spec asserts that a deployed task carries it,
   and an unset value could not tell a forwarded value from a missing one. `CLOUDFRONT_DISTRIBUTION_ID`

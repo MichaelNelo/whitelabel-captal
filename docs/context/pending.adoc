@@ -123,13 +123,6 @@ task rather than daemon-wide, and devenv running the servers through a Mill comm
 bare classpath. Whether 1.3 keeps a running command's read locks on its upstream tasks, which is what
 would stop that recompile, has not been checked.
 
-== The editor's build import starts the local fixtures
-
-Metals, through Mill's BSP server, evaluates the test modules' `forkEnv`, and `mcp.test`'s depends on
-`localStackStamp` and `localStackInfra`: an import after a build edit starts the test databases and
-LocalStack and applies the local configuration (see `incidents.adoc`, "Long-running local
-processes"). The setup has to move out of `forkEnv` into the test commands themselves.
-
 == create_location is under content:write
 
 `create_location` requires `content:write` (`mcp/tools/LocationTools.scala`), and its comment says
