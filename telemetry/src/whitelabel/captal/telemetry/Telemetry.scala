@@ -1,11 +1,15 @@
 package whitelabel.captal.telemetry
 
+import scala.jdk.CollectionConverters.*
+
 import io.opentelemetry.api
-import io.opentelemetry.api.common.Attributes
+import io.opentelemetry.api.common.{AttributeKey, Attributes}
 import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator
 import io.opentelemetry.context.Context
 import io.opentelemetry.sdk.autoconfigure.AutoConfiguredOpenTelemetrySdk
+import io.opentelemetry.sdk.autoconfigure.spi.ConfigProperties
+import io.opentelemetry.sdk.resources.Resource
 import zio.*
 
 /** Tracing for a deployable, and the shorthands for the fiber's [[Tracing]]. */
@@ -49,8 +53,32 @@ object Telemetry:
       openTelemetry.getTracer(scope),
       current,
       work,
-      W3CTraceContextPropagator.getInstance(),
-      openTelemetry.getMeterProvider)
+      W3CTraceContextPropagator.getInstance())
+
+  /** A meter whose metrics go out as `service`'s rather than this process's, until the scope
+    * closes: for what a process reads of a service that sends nothing itself, so that it reads as
+    * that service. An SDK of its own, metrics only, exporting as this process's does
+    * (`OTEL_EXPORTER_OTLP_*`). None, warned of, when that SDK cannot be built.
+    */
+  def meterFor(service: String): URIO[Scope, Option[api.metrics.Meter]] = ZIO
+    .fromAutoCloseable(
+      ZIO.attempt(
+        AutoConfiguredOpenTelemetrySdk
+          .builder()
+          .addPropertiesCustomizer((_: ConfigProperties) =>
+            Map(
+              "otel.service.name"    -> service,
+              "otel.traces.exporter" -> "none",
+              "otel.logs.exporter"   -> "none").asJava)
+          .addResourceCustomizer((resource: Resource, _: ConfigProperties) =>
+            resource.merge(Resource.create(Attributes.of(ServiceName, service))))
+          .build()
+          .getOpenTelemetrySdk()))
+    .map(sdk => Option(sdk.getMeter("whitelabel.captal.telemetry")))
+    .catchAll(error =>
+      ZIO.logWarning(s"No metrics as $service: ${error.getMessage}").as(Option.empty))
+
+  private val ServiceName = AttributeKey.stringKey("service.name")
 
   def span[R, E, A](
       name: String,

@@ -2,7 +2,6 @@ package whitelabel.captal.telemetry
 
 import scala.jdk.CollectionConverters.*
 
-import io.opentelemetry.api.metrics.MeterProvider
 import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator
 import io.opentelemetry.api.trace.{SpanKind, StatusCode}
 import io.opentelemetry.context.Context
@@ -26,12 +25,7 @@ object TracingSpec extends ZIOSpecDefault:
         .builder()
         .addSpanProcessor(SimpleSpanProcessor.create(exporter))
         .build()
-      Tracing(
-        provider.get("test"),
-        current,
-        work,
-        W3CTraceContextPropagator.getInstance(),
-        MeterProvider.noop())
+      Tracing(provider.get("test"), current, work, W3CTraceContextPropagator.getInstance())
 
   private def finished(exporter: InMemorySpanExporter): Map[String, SpanData] =
     exporter.getFinishedSpanItems.asScala.map(span => span.getName -> span).toMap
