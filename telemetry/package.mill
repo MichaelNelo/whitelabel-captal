@@ -11,12 +11,14 @@ import millbuild.*
 
 object `package` extends BaseModule:
   // OpenTelemetry's Java SDK, not zio-opentelemetry: see `Tracing`. 1.65.0, the API version the
-  // backoffice's MCP library already brings, so every process loads one.
+  // backoffice's MCP library already brings, so every process loads one. circe reads the task's
+  // stats (`TaskMetrics`), at the version `core` brings every service.
   def mvnDeps = Seq(
     mvn"dev.zio::zio:2.1.26",
     mvn"io.opentelemetry:opentelemetry-sdk:1.65.0",
     mvn"io.opentelemetry:opentelemetry-exporter-otlp:1.65.0",
-    mvn"io.opentelemetry:opentelemetry-sdk-extension-autoconfigure:1.65.0"
+    mvn"io.opentelemetry:opentelemetry-sdk-extension-autoconfigure:1.65.0",
+    mvn"io.circe::circe-parser:0.14.10"
   )
 
   object test extends ScalaTests with ScalafmtModule with ScalafixModule:

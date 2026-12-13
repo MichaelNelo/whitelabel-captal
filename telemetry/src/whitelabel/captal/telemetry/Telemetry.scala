@@ -15,6 +15,9 @@ object Telemetry:
     * SDK's standard `OTEL_*` settings (`OTEL_SERVICE_NAME`, the sampler). Records nothing when that
     * variable is unset: a process with nowhere to send its spans keeps none. Closing the layer
     * flushes what is still buffered.
+    *
+    * In an ECS task (`ECS_CONTAINER_METADATA_URI_V4`), the container's CPU, memory and network go
+    * with it, as metrics ([[TaskMetrics]]).
     */
   def layer(scope: String): TaskLayer[Tracing] = ZLayer.scoped:
     for
@@ -24,8 +27,13 @@ object Telemetry:
           case None =>
             ZIO.succeed(api.OpenTelemetry.noop())
           case Some(_) =>
-            ZIO.fromAutoCloseable(
-              ZIO.attempt(AutoConfiguredOpenTelemetrySdk.initialize().getOpenTelemetrySdk()))
+            ZIO
+              .fromAutoCloseable(
+                ZIO.attempt(AutoConfiguredOpenTelemetrySdk.initialize().getOpenTelemetrySdk()))
+              .tap(sdk =>
+                ZIO.foreachDiscard(
+                  sys.env.get("ECS_CONTAINER_METADATA_URI_V4").filter(_.trim.nonEmpty))(
+                  TaskMetrics.register(sdk, _)))
       tracing <- make(openTelemetry, scope)
     yield tracing
 
