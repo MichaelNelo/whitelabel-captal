@@ -1,7 +1,7 @@
 = Tracing
 
-Every service sends OpenTelemetry traces to Jaeger: the backoffice, the change data capture relay,
-and every location's API. Spans are opened at the platform and presentation levels — the HTTP
+Every service sends OpenTelemetry traces to OpenObserve: the backoffice, the change data capture
+relay, and every location's API. Spans are opened at the platform and presentation levels — the HTTP
 servers, the backoffice's tools, the database context, the UniFi client, the event handlers and the
 relay — and never in `core`, which depends on nothing that knows a span.
 
@@ -174,7 +174,7 @@ context, so nothing at the relay can name it.
 
 |`OTEL_EXPORTER_OTLP_ENDPOINT`
 |`modules/mcp` and `modules/cdc`, from the configuration's `otlp_endpoint` output:
-`http://openobserve.<namespace>:5081` where `enable_openobserve` is on (`local`), otherwise
+`http://openobserve.<namespace>:5081` where `enable_openobserve` is on (`local` and `prod`), otherwise
 `http://jaeger.<namespace>:4317`; `deploy_location` forwards the backoffice's own to every
 location's task, and a release (`rollLocations`) sets it on every location it moves.
 
@@ -200,7 +200,7 @@ variables (`OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG`) change it without a
 
 == OpenObserve
 
-Where `enable_openobserve` is on — `local` alone, for now — `modules/openobserve` runs
+Where `enable_openobserve` is on — both environments — `modules/openobserve` runs
 `public.ecr.aws/zinclabs/openobserve:v1.2.0` in Jaeger's place, which then does not run: one
 Fargate task (1024 CPU, 2048 MiB), named `openobserve.<namespace>`, receiving OTLP over gRPC on
 5081 and serving its UI and API on 5080.
@@ -221,6 +221,11 @@ Fargate task (1024 CPU, 2048 MiB), named `openobserve.<namespace>`, receiving OT
   Terraform generates into a secret; the services send it as `OTEL_EXPORTER_OTLP_HEADERS`, from a
   second secret, through their task definitions. The UI logs in as the same user. Its security
   group admits OTLP from the ECS tasks group and the relay's, and the UI from the Tailscale proxy's.
+* **In production.** The UI answers at the task's private address on 5080, reached from the tailnet
+  through the Tailscale proxy and found as Jaeger's is (<<_jaeger>>), with the
+  `openobserve_service_name` output in place of `jaeger_service_name`; the password is in the
+  secret the configuration's `openobserve_root_password_secret_arn` output names. `/data` is on
+  EFS.
 * **Locally.** It reaches LocalStack's S3 as `localhost.localstack.cloud`, which LocalStack's DNS
   resolves to itself from any task, and LocalStack publishes its ports on the host: the UI is
   `http://localhost:5080`, with the password in the secret the configuration's

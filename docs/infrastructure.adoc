@@ -327,7 +327,8 @@ evaluated at plan time): priority 100, path `/guest/s/*`.
 === Service names
 
 The services that are not behind the load balancer reach each other by name, `<name>.captal.local`:
-rqlite, the change data capture relay, Jaeger, each Redis lock instance, the Tailscale proxy and, in
+rqlite, the change data capture relay, OpenObserve (Jaeger where it does not run), each Redis lock
+instance, the Tailscale proxy and, in
 `local`, the UniFi stand-in. Each name lists the addresses of the service's running tasks, one A
 record per task, TTL 10 — rqlite's nodes find each other through theirs, which is why no load
 balancer can stand in for it.
@@ -478,8 +479,9 @@ rather than as a deployed topology.
 
 === Jaeger
 
-`modules/jaeger` runs Jaeger as one Fargate task with no load balancer, named
-`jaeger.<namespace>` (<<service-names>>), where every service sends its traces over OTLP (4317). Its security group
+Where `enable_openobserve` is off, `modules/jaeger` runs Jaeger as one Fargate task with no load
+balancer, named `jaeger.<namespace>` (<<service-names>>), where every service sends its traces over
+OTLP (4317). Both environments run OpenObserve instead. Its security group
 admits OTLP from the ECS tasks group and the relay's, and the UI (16686) from the Tailscale proxy's
 alone: the UI has no authentication of its own. The root module names the endpoint itself, as the
 local `otlp_endpoint`, so the services that send to it do not depend on the group that admits them;
@@ -489,7 +491,7 @@ and how to reach the UI.
 
 === OpenObserve
 
-`modules/openobserve`, where `enable_openobserve` is on (`local` alone for now), runs in Jaeger's
+`modules/openobserve`, where `enable_openobserve` is on (`local` and `prod`), runs in Jaeger's
 place, which then does not: one Fargate task named `openobserve.<namespace>`, its data in an S3
 bucket of its own, its metadata and write-ahead log on an EFS file system at `/data`, and two
 secrets — the root user's password and the `OTEL_EXPORTER_OTLP_HEADERS` the services read through
@@ -520,11 +522,13 @@ location's own `<slug>/` prefix, the MCP App scripts under `ui/`, every publishe
 `releases/client/<version>/`, and at its root the domain's own icon — `favicon.svg`, `favicon.ico`
 and `favicon-180.png`, the backoffice's mark, which the module uploads from its `favicon/` folder)
 behind an Origin Access Control, and the distribution itself:
-two origins (the S3 bucket through the OAC, and the ALB as a custom HTTPS-only origin), a default
-behavior serving the S3 origin with one CloudFront Function attached, an `ordered_cache_behavior`
-on `/ui/*` serving the MCP App pages' scripts from S3 with `Access-Control-Allow-Origin: *` added by
-a response headers policy, and one on `/*/api/*` forwarding to the ALB with every HTTP method
-including the four that write. The backoffice shares the distribution's domain: its paths (`/mcp`,
+three origins (the S3 bucket through the OAC, the ALB as a custom HTTPS-only origin, and the ALB's
+HTTP listener as an HTTP-only one), a default behavior serving the S3 origin with one CloudFront
+Function attached, an `ordered_cache_behavior` on `/ui/*` serving the MCP App pages' scripts from
+S3 with `Access-Control-Allow-Origin: *` added by a response headers policy, one on `/*/api/*`
+forwarding to the ALB with every HTTP method including the four that write, and one on
+`/guest/s/*` forwarding to the HTTP listener, where the access points' dispatch rules are
+(<<_global_accelerator_and_the_portal_dispatcher>>), never cached and with the whole query string. The backoffice shares the distribution's domain: its paths (`/mcp`,
 `/mcp/*`, `/.well-known/*`, and under `/ui/` only `/ui/runs/*` and `/ui/unifi`, the posts its pages
 make) go to the ALB with the same policies as the API, and ahead of `/ui/*`, because the first
 behavior that matches wins. The bucket carries a CORS rule allowing `PUT`, `GET` and `HEAD` from
@@ -587,8 +591,11 @@ literal IP address, and HTTPS traffic still reaches CloudFront directly rather t
 accelerator. Its health check tolerates the ALB's own `301` HTTP→HTTPS redirect as a pass
 (`200`–`399`).
 
-The portal dispatcher is the ALB's HTTP listener itself, the one the accelerator reaches. UniFi
-sends a guest to `/guest/s/<site>/` with the access point's MAC in `ap`, and the backoffice keeps
+The portal dispatcher is the ALB's HTTP listener itself, the one the accelerator reaches and the one
+CloudFront forwards `/guest/s/*` to. A guest arrives at `/guest/s/<site>/` with the access point's
+MAC in `ap` either way: from the link shortener in front of the portals, which sends it to the
+domain's `/guest/s/default/` with UniFi's parameters and its fingerprint, or straight from a gateway
+pointed at the accelerator's address. The backoffice keeps
 one rule there per MAC (`DispatchRules`, see xref:mcp.adoc#dispatch-rules[Dispatch rules]): a
 `path-pattern` of `/guest/s/*`, a `query-string` condition on `ap`, and a `302` redirect to the
 location's portal, `PUBLIC_BASE_URL` with the slug, or to the access point's own address, keeping

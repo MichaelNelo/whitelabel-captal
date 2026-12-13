@@ -81,9 +81,11 @@ The integration is not a module. Its moving parts are spread across five of them
  1. Guest associates to the venue's guest SSID; the controller blocks its traffic.
  2. Controller redirects the device to the external portal server, carrying the session's
     parameters as a query string.
- 3. (Deployed only) the Global Accelerator IP → the ALB's HTTP listener, whose rule for the MAC in
-    the `ap` parameter — written by the backoffice for the running location that has that access
-    point — 302s to the portal, preserving the query string.
+ 3. (Deployed only) the ALB's HTTP listener, reached through the link shortener, which sends the
+    guest to the domain's `/guest/s/default/` with the query and its fingerprint and CloudFront
+    forwards there, or through the Global Accelerator IP. Its rule for the MAC in the `ap`
+    parameter — written by the backoffice for the running location that has that access point —
+    302s to the portal, preserving the query string.
  4. The SPA loads, reads the query parameters and forwards them as `X-*` headers on
     `GET /api/status`, whose `EnterPortalCommand` checks that the location is deployed and that
     `X-Ap-Mac` is one of its access points, and starts the session, its `ap_mac` included.
@@ -710,6 +712,10 @@ in the controller's External Portal Server field. The listener is TCP/80 with
 `client_affinity = NONE`, and the endpoint group sends 100% of traffic to the ALB, health-checked on
 `GET /` port 80 (the ALB's 301 counts as healthy).
 
+The link shortener in front of the portals takes the other way in: it sends the guest to
+`https://<domain>/guest/s/default/` with UniFi's parameters and the fingerprint it computes, and
+CloudFront forwards `/guest/s/*` to the same listener, never cached and with the whole query string.
+
 The next hop is the ALB's HTTP listener, where the backoffice keeps one rule per access point's MAC
 (`DispatchRules`, see xref:mcp.adoc#dispatch-rules[Dispatch rules]):
 
@@ -738,8 +744,8 @@ MACs no location is configured with.
 So a location takes over an AP from another by pausing the old one and deploying or resuming
 itself: the AP's guests go to the location that took it.
 
-So the AP MAC is what selects the portal: one static IP serves every location, and a new location
-needs only to be configured with its access points. The accelerator is behind `enable_global_accelerator`,
+So the AP MAC is what selects the portal: one address — the domain's `/guest/s/`, or the static IP
+— serves every location, and a new location needs only to be configured with its access points. The accelerator is behind `enable_global_accelerator`,
 which environments that do not integrate with UniFi leave off; the rules are written either way. See
 xref:infrastructure.adoc[Infrastructure].
 

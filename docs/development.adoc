@@ -329,7 +329,7 @@ the first four against LocalStack:
   run by hand without them fails at the push, before any service changes.
 . **Locations.** Every location's service — the ones whose task runs a single container named
   `api`, which is how `deploy_location` registers them — not already on the API image's digest,
-  following the change feed and sending its traces to Jaeger gets a new revision of its task
+  following the change feed and sending its traces where `otlp_endpoint` says gets a new revision of its task
   definition differing only in the image, `CDC_TOPIC_PREFIX`, `CDC_QUEUE_PREFIX` and
   `CDC_DEAD_LETTER_ARN` (the configuration's `cdc_topic_prefix`, `feed_queue_prefix` and
   `location_feed_dead_letter_arn` outputs), taking out `CDC_FEED_ADDRESS`, which no service reads,
