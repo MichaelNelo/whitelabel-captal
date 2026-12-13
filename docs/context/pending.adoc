@@ -101,10 +101,12 @@ xref:../tracing.adoc#container-metrics[Tracing]).
 
 == The backoffice's runner queries outside any trace
 
-`OperationRunner` reads the next run in a loop (`.forever`) and refreshes the heartbeat of the one
-it runs (`Schedule.spaced`), outside any span, so each of those statements is a trace of its own —
-`SELECT mcp_deploy_runs`, `UPDATE mcp_deploy_runs` — among the ones that are a use case. Each pass
-belongs in a span, or out of the traces.
+`OperationRunner`, which runs the operations `deploy_location`, `pause_location`, `resume_location`
+and `destroy_location` queue, takes each run off its queue, reads it (`findStarted`) and refreshes
+its heartbeat every 10 seconds while it goes (`Schedule.spaced`), outside any span, so each of
+those statements is a trace of its own — `SELECT mcp_deploy_runs`, `UPDATE mcp_deploy_runs` — among
+the ones that are a use case. The read belongs in the run's span; the heartbeat in it or out of the
+traces.
 
 == The rqlite driver is behind its server
 
