@@ -62,6 +62,9 @@ in place, or already current.
 . Follows the change feed (see <<replaced-files>> and <<run-page>>), in the background for as long
 as it serves: the `video_playbacks` and `mcp_deploy_runs` topics on a queue of the task's own, where
 `CDC_TOPIC_PREFIX` and `CDC_QUEUE_PREFIX` are set.
+. Where it exports its telemetry, reads rqlite's and Redis's own numbers every minute, a daemon
+each, and sends them as `captal-rqlite` and `captal-redis` (see
+xref:tracing.adoc#dependency-metrics[Tracing]).
 . Serves `GET /health` (`ok`, the load balancer's health check) `++ UiRoutes.routes ++ RunRoutes.routes
 ++ OauthMetadata.routes(uiOrigin) ++ CaptalMcp.server(...).statelessRoutes`.
 
@@ -74,6 +77,86 @@ The final startup log line counts skills, resources and tools by *summing* `.all
 tool object rather than a hardcoded figure, "so the number tracks the lists," and appends `(no
 ECS_CLUSTER, so the deploy, pause and destroy tools are not registered)` when `InfraStore` is
 absent.
+
+=== Environment
+
+What `modules/mcp` gives the task, and the two a server run by hand may add. The task authenticates
+to AWS through its task role, whose policy `infrastructure.adoc` describes statement by statement
+(xref:infrastructure.adoc#_mcp_backoffice[MCP backoffice]): an operation that needs a permission
+the policy lacks fails at runtime with the SDK's error, so the two change together.
+
+[cols="2,3"]
+|===
+|Variable |What
+
+|`MCP_PORT`
+|The port it serves on; `8081` by default.
+
+|`MCP_RESOURCE_URI`
+|The URI this deployment declares itself to be, for RFC 8707 audience binding; the MCP Apps'
+origin is derived from it.
+
+|`MCP_ADMIN_TOKEN`
+|Seeds the admin row on startup, which holds every scope; required. A secret, read by the execution
+role. Every other token is issued from it with `create_token` and stored hashed in `mcp_tokens`.
+
+|`DB_URL`
+|rqlite, as this server reaches it.
+
+|`TASK_DB_URL`
+|Optional, `DB_URL` by default: the database URL every location's task is given, for a server that
+reaches the database by another name than its tasks do — one running on a developer's machine.
+
+|`REDIS_LOCK_ADDRESSES`
+|The Redis instances its locks are taken in, `host:port` comma separated; required (<<Locks>>).
+
+|`AWS_REGION`, `AWS_ENDPOINT_URL`
+|The region; and, against LocalStack, its endpoint.
+
+|`ASSETS_BUCKET`, `CLOUDFRONT_DISTRIBUTION_ID`
+|The bucket holding every location's assets, and the distribution invalidated after writing them.
+
+|`PUBLIC_BASE_URL`
+|Where the edge serves the assets: each video row's playable URL, and the base a location's task is
+told its manifest is under.
+
+|`SCRIPT_BASE_URL`
+|Optional, `PUBLIC_BASE_URL` by default: where the MCP App pages load their scripts from, for a
+bucket the operator's browser reaches at another address.
+
+|`PRESIGN_ENDPOINT_URL`
+|Optional, `AWS_ENDPOINT_URL` by default: the endpoint the upload URLs name, for the same case.
+
+|`ECS_CLUSTER`, `VPC_ID`, `SUBNET_IDS`, `SECURITY_GROUP_ID`, `ALB_LISTENER_ARN`,
+`TASK_EXECUTION_ROLE_ARN`, `TASK_ROLE_ARN`, `API_IMAGE`
+|What a deploy attaches a location to (`DeployTargets`; see
+xref:infrastructure.adoc#_what_the_deploy_tool_creates_that_tofu_does_not[Infrastructure]).
+Without `ECS_CLUSTER` the operation tools are not registered.
+
+|`ALB_DISPATCH_LISTENER_ARN`
+|The HTTP listener the access points' dispatch rules go on (<<dispatch-rules>>).
+
+|`UNIFI_PROXY_URL`
+|The Tailscale proxy every location's task reaches its controllers through.
+
+|`LOCATION_DEV_ENDPOINTS`
+|`true` deploys every location with the dev endpoints on; only `local` sets it.
+
+|`CDC_TOPIC_PREFIX`, `CDC_QUEUE_PREFIX`
+|A table's topic's ARN but for the table's name, and what every task's queue on the change feed is
+named under. With both, this server follows `video_playbacks` and `mcp_deploy_runs` on a queue of its
+task's own, and forwards both into every location's task definition. Without them it warns, hears
+of no playback starting or ending after its startup, and deploys locations without them.
+
+|`CDC_DEAD_LETTER_ARN`, `LOCATION_CDC_DEAD_LETTER_ARN`
+|The dead-letter queues of this server's tasks' queues and of the locations', the second forwarded
+into every location's task definition as its `CDC_DEAD_LETTER_ARN`.
+
+|`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`,
+`OTEL_EXPORTER_OTLP_HEADERS_SECRET_ARN`
+|Its telemetry, and what it forwards to every location's; see
+xref:tracing.adoc#_configuration[Tracing].
+|===
 
 [[Migrations]]
 == Migrations

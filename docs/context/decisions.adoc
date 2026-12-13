@@ -233,9 +233,7 @@ with `git log --grep`; short hashes are from `9386a44..main` on `feat/mcp-backof
   deliberately withheld from the IAM policy — every key is derived from a slug the database
   already confirmed, so a bug in key construction should fail loudly on a missing object rather
   than quietly finding a neighbour's — but this has since lapsed: `copyBundle` and
-  `destroy_location` both need to list a prefix, so the live policy grants it. `docs/mcp-iam.adoc`
-  still states the old absence; see the legacy-docs judgement in this tree's `readme.adoc`
-  companion report.
+  `destroy_location` both need to list a prefix, so the live policy grants it.
 * **The video storage key is derived from the video id, never the uploaded file name — and later
   the key drops the extension entirely.** The old CLI used the raw file name, so two advertisers
   uploading `promo.mp4` silently overwrote each other. Later: S3 addresses objects by key and

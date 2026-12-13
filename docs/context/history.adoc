@@ -185,6 +185,12 @@ The convention now is AsciiDoc with lower-case names, architecture under `docs/`
 `SKILL.md` files are still Markdown, and they stay that way by name: both the agent harness and
 `Skills.load` find them by that exact filename.
 
+`docs/mcp-iam.adoc` was the backoffice's IAM account from before it deployed anything: two
+statements and the asset tools that needed them, while the policy had grown to cover every
+operation. Folded on 2026-12-13 — the policy is `infrastructure.adoc`'s, statement by statement,
+the environment `mcp.adoc`'s, and the reasoning behind the bucket's and the edge's CORS
+`infrastructure.adoc`'s, beside the distribution.
+
 == Stale-reference checklist
 
 When something cannot be found, check this list before assuming it was renamed:

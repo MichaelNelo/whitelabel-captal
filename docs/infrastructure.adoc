@@ -528,7 +528,18 @@ forwarding to the ALB with every HTTP method including the four that write, and 
 `/mcp/*`, `/.well-known/*`, and under `/ui/` only `/ui/runs/*` and `/ui/unifi`, the posts its pages
 make) go to the ALB with the same policies as the API, and ahead of `/ui/*`, because the first
 behavior that matches wins. The bucket carries a CORS rule allowing `PUT`, `GET` and `HEAD` from
-any origin, for the upload page's presigned `PUT`. See xref:mcp-iam.adoc[MCP IAM] for why both.
+any origin, for the upload page's presigned `PUT`.
+
+Both CORS settings are there because a page fails mute without them, rendering and doing nothing.
+The upload page `PUT`s the file straight from the browser to the bucket with the file's own
+`Content-Type`; `video/mp4` is not a CORS-safelisted type, so the browser sends a preflight first,
+which a bucket without the rule refuses, and the `PUT` is never tried. The MCP App pages load their
+scripts as modules, which a browser fetches in CORS mode, through CloudFront, which does not forward
+`Origin` to S3, so S3 adds no CORS header: the response headers policy sets
+`Access-Control-Allow-Origin: *` at the edge instead, outside the cache key. Forwarding `Origin`
+would have S3 answer it, at the cost of caching each file once per origin. `*` rather than the
+sandbox's origin: the scripts are public and carry no credentials, and the sandbox's origin is a
+hash of the server's own URL, which pinning would only add a way to break.
 
 One function, `function/spa-fallback.js`, does two jobs, the first ahead of the second on purpose:
 

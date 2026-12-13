@@ -136,8 +136,3 @@ processes"). The setup has to move out of `forkEnv` into the test commands thems
 why that is wrong: a location is structural, and "a translator holding `content:write` should not be
 able to stand up a portal". The comment's reason for it — the only write scope there was — no longer
 holds: `infra:deploy` and `infra:destroy` exist. Open: which of those, or a scope of its own.
-
-== Documentation still in flight
-
-`docs/mcp-iam.adoc`'s policy does not cover the deploy tools, and xref:../mcp.adoc[] does.
-Reconciling the two — one of them should own the IAM account — is open.
