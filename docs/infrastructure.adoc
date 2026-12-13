@@ -346,7 +346,8 @@ it needs to list its service's tasks (`resolvesLocally`), reading the zone the r
 
 === ECS
 
-`modules/ecs` creates the cluster (`containerInsights` on, `FARGATE` + `FARGATE_SPOT` capacity
+`modules/ecs` creates the cluster (`containerInsights` off — see xref:tracing.adoc#container-metrics[Tracing] for what
+records the containers instead — `FARGATE` + `FARGATE_SPOT` capacity
 providers, default strategy weighted entirely to `FARGATE`), the shared task execution role
 (`AmazonECSTaskExecutionRolePolicy`), the shared location task role, and an inline policy on the task
 role granting `ssmmessages:CreateControlChannel`/`CreateDataChannel` (and their `Open*` equivalents)

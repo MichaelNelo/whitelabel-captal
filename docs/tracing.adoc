@@ -166,6 +166,46 @@ reached:
 The write that caused the change set is in another trace, the request's: rqlite carries no trace
 context, so nothing at the relay can name it.
 
+[[container-metrics]]
+== Container metrics
+
+The API, the backoffice and the relay record their own container's CPU, memory and network, which
+Container Insights measured before it was turned off, and send them with the traces as OTLP metrics
+(`TaskMetrics`, in `telemetry`). Each reads `${ECS_CONTAINER_METADATA_URI_V4}/stats`, the stats ECS
+serves every container on Fargate — the container runtime's, so the whole container and not the JVM
+alone — once per metric export: every 60 seconds by default (`OTEL_METRIC_EXPORT_INTERVAL`), the
+minute Container Insights sampled at. One reading feeds every instrument, under OpenTelemetry's
+names for container metrics:
+
+[cols="2,1,3"]
+|===
+|Metric |Unit |What
+
+|`container.cpu.time`
+|`s`
+|The CPU time the container has used, from `cpu_stats.cpu_usage.total_usage`.
+
+|`container.cpu.usage`
+|`{cpu}`
+|The CPUs in use since the previous reading: the CPU time between the two over the time between
+them. None until a second reading.
+
+|`container.memory.usage`
+|`By`
+|`memory_stats.usage`.
+
+|`container.network.io`
+|`By`
+|Each interface's bytes so far, by `network.interface.name` and `network.io.direction`
+(`receive`, `transmit`).
+|===
+
+The service and the location are the resource's, as on every span (`OTEL_SERVICE_NAME`,
+`OTEL_RESOURCE_ATTRIBUTES`). Outside ECS there is no such endpoint and nothing is recorded; a start
+whose stats never answer is warned of and records none. rqlite, Redis, the Tailscale proxy and
+OpenObserve run no JVM and record none: ECS publishes every service's CPU and memory in `AWS/ECS`,
+free, which is what is left of theirs.
+
 == Configuration
 
 [cols="1,3"]
