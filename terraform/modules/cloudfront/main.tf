@@ -2,6 +2,8 @@ locals {
   bucket_name = "${var.project_name}-${var.environment}-assets"
   s3_origin   = "s3-assets"
   alb_origin  = "alb-api"
+  # The same load balancer, at its HTTP listener: where the access points' dispatch rules are.
+  dispatch_origin = "alb-dispatch"
 
   # The backoffice's paths, at the portals' origin: its MCP endpoint, its OAuth metadata, and the
   # two posts its MCP App pages make. Under `/ui/` only those two: the rest of `/ui/` is the pages'
@@ -276,6 +278,21 @@ resource "aws_cloudfront_distribution" "main" {
     }
   }
 
+  # The load balancer's HTTP listener, which holds the backoffice's rule for each access point's MAC
+  # (`DispatchRules`) and nothing else of ours: the HTTPS one, `alb_origin`, holds the locations'.
+  # Plain HTTP between the edge and the listener, as the controller's redirect reached it before.
+  origin {
+    origin_id   = local.dispatch_origin
+    domain_name = var.alb_dns_name
+
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "http-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+    }
+  }
+
   # Default behavior: S3 (assets), with SPA fallback function
   default_cache_behavior {
     target_origin_id       = local.s3_origin
@@ -332,6 +349,22 @@ resource "aws_cloudfront_distribution" "main" {
     target_origin_id       = local.alb_origin
     viewer_protocol_policy = "redirect-to-https"
     allowed_methods        = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+    cached_methods         = ["GET", "HEAD"]
+    compress               = false
+
+    cache_policy_id          = aws_cloudfront_cache_policy.api.id
+    origin_request_policy_id = aws_cloudfront_origin_request_policy.api.id
+  }
+
+  # The captive portal's entry, `/guest/s/<site>/?ap=<MAC>&…`, where the link shortener sends a
+  # guest: to the dispatch rules, whose rule for the access point's MAC redirects the guest to their
+  # location's portal with the whole query string. Never cached, since each answer depends on the
+  # query, and GET alone, as a redirect is followed. Last, as it overlaps no other pattern.
+  ordered_cache_behavior {
+    path_pattern           = "/guest/s/*"
+    target_origin_id       = local.dispatch_origin
+    viewer_protocol_policy = "redirect-to-https"
+    allowed_methods        = ["GET", "HEAD"]
     cached_methods         = ["GET", "HEAD"]
     compress               = false
 
