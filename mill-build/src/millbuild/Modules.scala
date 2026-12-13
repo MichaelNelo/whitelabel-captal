@@ -2,6 +2,7 @@ package millbuild
 
 import com.goyeau.mill.scalafix.ScalafixModule
 import mill.*, scalalib.*, scalafmt.*, scalajslib.*
+import mill.javalib.testrunner.TestResult
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Base traits
@@ -29,6 +30,47 @@ trait BaseJSModule extends ScalaJSModule with ScalafmtModule with ScalafixModule
   // The oldest that links Scala 3.10's library, which is built with Scala.js 1.22.
   def scalaJSVersion = "1.22.0"
   def scalacOptions = Seq("-Wunused:imports,locals,explicits,implicits")
+
+/** A test module whose suites reach processes it starts — rqlite, Redis, LocalStack — through the
+  * environment. Their part of it is [[fixtureEnv]], which only a test run evaluates. Not `forkEnv`:
+  * the editor's BSP server evaluates every test module's `allForkEnv` on an import
+  * (`jvmTestEnvironment`), and would start them, LocalStack's apply included. A suite the editor runs
+  * in a JVM of its own does not get them; one it runs through Mill does.
+  */
+trait FixtureTests extends TestModule:
+  /** The variables naming the suites' processes, which starts whichever is not running. */
+  def fixtureEnv: T[Map[String, String]]
+
+  // Mill 1.3.1's `TestModule.testTask` but for `fixtureEnv`: Mill gives a test run no environment of
+  // its own, only `allForkEnv`, which the BSP server reads too. Compare it with Mill's on an upgrade.
+  override protected def testTask(
+      args: Task[Seq[String]],
+      globSelectors: Task[Seq[String]]): Task[(msg: String, results: Seq[TestResult])] =
+    Task.Anon:
+      new mill.javalib.TestModuleUtil(
+        testUseArgsFile(),
+        forkArgs(),
+        globSelectors(),
+        jvmWorker().scalalibClasspath(),
+        resources(),
+        testFramework(),
+        runClasspath(),
+        testClasspath(),
+        args(),
+        testForkGrouping(),
+        jvmWorker().testrunnerEntrypointClasspath(),
+        allForkEnv() ++ fixtureEnv(),
+        testSandboxWorkingDir(),
+        forkWorkingDir(),
+        testReportXml(),
+        javaHome().map(_.path),
+        testParallelism(),
+        testLogLevel(),
+        propagateEnv(),
+        jvmWorker().internalWorker(),
+        discoveredClassesOpt = aheadOfTimeDiscoveredTestClassesIfNeeded(),
+        testBatchFrameworkTasks = testBatchFrameworkTasks()
+      ).runTests()
 
 /** A module's release: the tag git-cliff computes for it, and the one it was last released under.
   *

@@ -123,7 +123,7 @@ object `package` extends BaseModule with Released:
   /** The port the API listens on unless `SERVER_PORT` says otherwise: `port` in `application.conf`. */
   private val devPort = 8080
 
-  object test extends ScalaTests with ScalafmtModule with ScalafixModule:
+  object test extends ScalaTests with ScalafmtModule with ScalafixModule with FixtureTests:
     // sttp-client (`SttpBackendStub`), used directly by the suites; the SDK's in-memory exporter,
     // which `TracesSpec` reads its spans from.
     def mvnDeps = Seq(
@@ -147,9 +147,8 @@ object `package` extends BaseModule with Released:
     def redisTestAddress: T[String] = Task.Input:
       ensureRedis(redisContainerName, redisTestPort, Task.env)
 
-    override def forkEnv: T[Map[String, String]] = Task:
-      super.forkEnv() ++
-        Map("TEST_DB_URL" -> rqliteTestUrl(), "REDIS_LOCK_ADDRESSES" -> redisTestAddress())
+    def fixtureEnv: T[Map[String, String]] = Task:
+      Map("TEST_DB_URL" -> rqliteTestUrl(), "REDIS_LOCK_ADDRESSES" -> redisTestAddress())
 
     /** Stops the suite's database and its Redis. Their data goes with them. */
     def stopRqlite() = Task.Command:

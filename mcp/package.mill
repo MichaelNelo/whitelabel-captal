@@ -266,7 +266,7 @@ object `package` extends BaseModule with Released:
   def imagePush(registry: String, repository: String, tag: String = "latest") = Task.Command:
     pushImage(image(tag)(), s"$registry/$repository:$tag")
 
-  object test extends ScalaTests with ScalafmtModule with ScalafixModule:
+  object test extends ScalaTests with ScalafmtModule with ScalafixModule with FixtureTests:
     // zio-test 2.1.26, the ZIO the whole build is on: zio-http-mcp and zio-grpc both pull it in.
     def mvnDeps = Seq(
       mvn"dev.zio::zio-test:2.1.26",
@@ -447,16 +447,12 @@ object `package` extends BaseModule with Released:
         .call(check = false, stderr = os.Pipe)
       name
 
-    /** The environment the server reads at startup, so the suites run the real layers. The database
-      * is created and migrated outside any deploy.
+    /** The environment the server reads at startup, so the suites run the real layers: here what is
+      * fixed, in [[fixtureEnv]] what names the processes.
       */
     override def forkEnv: T[Map[String, String]] = Task:
       super.forkEnv() ++
         Map(
-          "DB_URL"                     -> migratedRqliteUrl(),
-          // Read directly: every other spec resolves `DB_URL` through application.conf.
-          "E2E_DB_URL"                 -> migratedE2eUrl(),
-          "ASSETS_BUCKET"              -> testBucket(),
           // The distribution id comes from `localStackInfra`.
           "PUBLIC_BASE_URL"            -> "https://portal.test",
           // Stands in for the Tailscale proxy output, which the local configuration does not have.
@@ -466,10 +462,21 @@ object `package` extends BaseModule with Released:
           "CDC_TOPIC_PREFIX"             -> "arn:aws:sns:us-east-1:000000000000:captal-test-cdc-",
           "CDC_QUEUE_PREFIX"             -> "captal-test-feed",
           "LOCATION_CDC_DEAD_LETTER_ARN" ->
-            "arn:aws:sqs:us-east-1:000000000000:captal-test-locations-dead-letter",
-          "REDIS_LOCK_ADDRESSES"       -> redisAddress(),
-          "LOCALSTACK_ENDPOINT"        -> localStackStamp().split(" ")(1)
-        ) ++ localStackInfra()
+            "arn:aws:sqs:us-east-1:000000000000:captal-test-locations-dead-letter"
+        )
+
+    /** The databases, Redis, the bucket and LocalStack's cluster. The database is created and
+      * migrated outside any deploy.
+      */
+    def fixtureEnv: T[Map[String, String]] = Task:
+      Map(
+        "DB_URL"               -> migratedRqliteUrl(),
+        // Read directly: every other spec resolves `DB_URL` through application.conf.
+        "E2E_DB_URL"           -> migratedE2eUrl(),
+        "ASSETS_BUCKET"        -> testBucket(),
+        "REDIS_LOCK_ADDRESSES" -> redisAddress(),
+        "LOCALSTACK_ENDPOINT"  -> localStackStamp().split(" ")(1)
+      ) ++ localStackInfra()
 
     /** Stops the suite's two databases and its Redis. Their data goes with them. */
     def stopRqlite() = Task.Command:
