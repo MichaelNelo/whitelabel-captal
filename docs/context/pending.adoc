@@ -82,26 +82,22 @@ not show as one. It belongs in the API's and the backoffice's task definitions a
 == Logs go to CloudWatch, apart from their traces
 
 Every task logs through `awslogs` (`mcp/aws/Deploy.scala` for the locations, the modules for the
-rest), the cluster has Container Insights on, and a log line does not carry the trace it was written
-in. Agreed on 2026-12-12, once OpenObserve runs in production:
+rest), and a log line does not carry the trace it was written in. What is left to do is for that
+link, not for cost: the bill for November put CloudWatch's logs at cents, its whole charge being
+Container Insights' metrics, which are off since 2026-12-13 (see
+xref:../tracing.adoc#container-metrics[Tracing]).
 
 * *The API, the backoffice and the relay* send their logs over OTLP, with the `trace_id` of the
   fiber's current span (`Tracing`'s `FiberRef`). For a failed start to reach it too, the SDK is the
   first thing each process builds — today the API's `Main` runs `Migrate.run` before its layers,
   `Telemetry.layer` among them — with SLF4J and JUL bridged to it, since Flyway, Quill, Netty and
   the AWS SDK log through them, and flushed before the process exits.
-* *rqlite, Redis and the Tailscale proxy*, which speak no OTLP, through Fargate's `splunk` log driver
-  to OpenObserve's Splunk-compatible endpoint (`/services/collector`), which needs no sidecar.
-  Unverified: whether OpenObserve takes the `/1.0` suffix Docker's driver adds to that path (known
-  from the driver's source, not its documentation); whether Fargate honours
-  `splunk-verify-connection = false`, without which a container does not start while OpenObserve is
-  down; the token passed in `secretOptions`; and the driver resolving OpenObserve's Cloud Map name.
-* *OpenObserve's own logs* stay in CloudWatch, where they are when it is down. A container may also
-  have no log driver at all (`logConfiguration` is optional), and then its output is kept nowhere.
-* *Container Insights* goes.
-
-Then the other log groups go, with the group the backoffice creates for each location and its
-`LocationLogs` permissions.
+* *rqlite, Redis, the Tailscale proxy and OpenObserve* keep `awslogs`. Fargate's `splunk` log driver
+  was tried as the way to send theirs to OpenObserve and does not work: the driver posts to
+  `/services/collector/event/1.0`, and OpenObserve takes its HEC token on `/services/collector` and
+  `/services/collector/event` alone, answering 401 on the `/1.0` path, in v1.2.0 and v1.3.0-rc1 both
+  (measured on 2026-12-13). OpenObserve's own guide for ECS is FireLens, a Fluent Bit container in
+  every task, which logs this small do not justify.
 
 == The backoffice's runner queries outside any trace
 
