@@ -1,0 +1,205 @@
+= Reviewing a slow cluster
+:toc:
+:toclevels: 2
+
+What to look at, and in which order, when a portal or the backoffice is slow or failing, now that
+Container Insights is off (see xref:../tracing.adoc#container-metrics[Tracing]). Every step reads;
+none changes anything. The skill `review-slow-cluster` (`.agents/skills/`) walks it.
+
+Commands run against AWS from `devenv shell`, with `AWS_ENDPOINT_URL` unset so they reach the
+account rather than LocalStack, and `<prefix>` is `captal-prod`. The UIs and rqlite are reached from
+the tailnet through the Tailscale proxy, which advertises the VPC's routes: a device that accepts
+routes (`tailscale up --accept-routes`) reaches a task at its private address.
+
+== Where each signal is
+
+[cols="1,2,2,2"]
+|===
+|Service |Alive |Its own numbers |Logs (CloudWatch)
+
+|A location's API (`captal-<slug>`)
+|`https://<domain>/<slug>/api/health`, through CloudFront and the ALB; its target group `captal-<slug>`
+(a slug past the name's 32 characters is shortened, see xref:../infrastructure.adoc[Infrastructure])
+|`container_*` and its traces in OpenObserve, under `captal-api` and `captal.location=<slug>`;
+`CPUUtilization` and `MemoryUtilization` in `AWS/ECS`
+|`/ecs/captal-<slug>`
+
+|The backoffice (`<prefix>-mcp`)
+|Its target group `<prefix>-mcp-tg`, health-checked on `/health`. `/health` is not routed through
+CloudFront: read the target group rather than the domain.
+|`container_*` and its traces under `captal-mcp`; `AWS/ECS`
+|`/ecs/<prefix>-mcp`
+
+|The relay (`<prefix>-cdc`)
+|Its container's health check, `curl localhost:8080/health`, which ECS reports as the task's
+`healthStatus`
+|`container_*` under `captal-cdc`; the feed's queues in `AWS/SQS`; `AWS/ECS`
+|`/ecs/<prefix>-cdc`
+
+|rqlite (`<prefix>-rqlite`, three nodes)
+|`http://<node>:4001/readyz` from the tailnet; its container's check is `/readyz?noleader`
+|`/status`, `/nodes?ver=2&pretty` and `/debug/vars` on each node from the tailnet; `AWS/ECS` (no
+JVM, so no `container_*`)
+|`/ecs/<prefix>-rqlite`
+
+|Redis for the locks (`<prefix>-redis-lock-0`)
+|Not reachable from the tailnet: its running count, and the services' own complaints (below)
+|`AWS/ECS`
+|`/ecs/<prefix>-redis-lock`
+
+|OpenObserve (`<prefix>-openobserve`)
+|`http://<task>:5080/healthz` from the tailnet
+|`AWS/ECS`
+|`/ecs/<prefix>-openobserve`
+|===
+
+The load balancer and the edge publish their own metrics at no charge: `AWS/ApplicationELB`
+(`TargetResponseTime`, `RequestCount`, `HTTPCode_Target_5XX_Count`, `HTTPCode_ELB_5XX_Count`, per
+target group) and `AWS/CloudFront` (`5xxErrorRate`).
+
+OpenObserve names a metric after its OpenTelemetry name with the dots as underscores, as its log
+shows it creating each stream: `container.cpu.usage` is `container_cpu_usage`.
+
+== The order
+
+=== 1. One location, or all of them
+
+Ask the health of the location that is slow and of one that is not. A slow `/api/health` is the
+task itself; a fast one with slow pages points past it — the database, a lock, the controller.
+
+Then the load balancer's view, per target group, over the last hour:
+
+[source,bash]
+----
+lb=$(aws elbv2 describe-load-balancers --names <prefix> --query 'LoadBalancers[0].LoadBalancerArn' --output text)
+tg=$(aws elbv2 describe-target-groups --names captal-<slug> --query 'TargetGroups[0].TargetGroupArn' --output text)
+aws elbv2 describe-target-health --target-group-arn "$tg"
+aws cloudwatch get-metric-statistics --namespace AWS/ApplicationELB --metric-name TargetResponseTime \
+  --dimensions Name=LoadBalancer,Value="${lb#*loadbalancer/}" Name=TargetGroup,Value="${tg##*:}" \
+  --start-time "$(date -u -d '-1 hour' +%FT%TZ)" --end-time "$(date -u +%FT%TZ)" \
+  --period 60 --extended-statistics p99
+----
+
+Every target group slow at once is something they share: rqlite, Redis, the cluster's capacity. One
+alone is that location's task or its controller.
+
+=== 2. What ECS says about the service
+
+[source,bash]
+----
+aws ecs describe-services --cluster <prefix> --services captal-<slug> \
+  --query 'services[0].{running:runningCount,desired:desiredCount,deployments:deployments[].[status,rolloutState,runningCount],events:events[0:5].message}'
+aws ecs list-tasks --cluster <prefix> --service-name captal-<slug> --desired-status STOPPED
+aws ecs describe-tasks --cluster <prefix> --tasks <arns> \
+  --query 'tasks[].{stopped:stoppedReason,exit:containers[0].exitCode,reason:containers[0].reason,health:healthStatus}'
+----
+
+A deployment in progress, a running count under the desired one, or tasks that keep stopping —
+`OutOfMemoryError: Container killed due to memory usage`, a failed health check, an essential
+container that exited — is the answer before any metric is.
+
+=== 3. CPU and memory
+
+For the API, the backoffice and the relay, in OpenObserve: `container_cpu_usage` (CPUs in use) against
+the task's CPU — a quarter for a location's task, so a value near 0.25 is a saturated portal — and
+`container_memory_usage` against its memory, 512 MiB for a location. A memory that only grows until
+the task is replaced, with the stops of step 2, is a leak; a CPU pinned at the task's size is a task
+too small for its traffic or a loop.
+
+For rqlite, Redis and OpenObserve, which run no JVM, `AWS/ECS`:
+
+[source,bash]
+----
+aws cloudwatch get-metric-statistics --namespace AWS/ECS --metric-name CPUUtilization \
+  --dimensions Name=ClusterName,Value=<prefix> Name=ServiceName,Value=<prefix>-rqlite \
+  --start-time "$(date -u -d '-1 hour' +%FT%TZ)" --end-time "$(date -u +%FT%TZ)" --period 60 --statistics Average Maximum
+----
+
+`MemoryUtilization` the same way. Both are percentages of what the service's tasks reserve.
+
+=== 4. The database
+
+rqlite is what every location and the backoffice share, so a slow one slows them all. Find the nodes
+and ask each, from the tailnet:
+
+[source,bash]
+----
+aws ecs list-tasks --cluster <prefix> --service-name <prefix>-rqlite --query 'taskArns' --output text
+aws ecs describe-tasks --cluster <prefix> --tasks <arns> \
+  --query 'tasks[].attachments[0].details[?name==`privateIPv4Address`].value' --output text
+curl -s http://<node>:4001/nodes?ver=2\&pretty
+curl -s http://<node>:4001/status?pretty
+curl -s http://<node>:4001/readyz
+----
+
+`/nodes` says whether all three are reachable and which is the leader: no leader, or one changing,
+and no write lands. `/status` holds the Raft state of the node; `/debug/vars` counts its queries and
+executions, and a second read a minute later gives their rate. `/readyz` without `?noleader`
+answers only where a leader is seen.
+
+In the traces, a statement is a client span `<OPERATION> <table>` with its text: a request whose
+time is in those spans is waiting on rqlite; one whose time is in `transaction` is waiting on the
+commit, which is where rqlite writes.
+
+=== 5. Where the time of one slow request goes
+
+In OpenObserve's traces, the root of a request is named after its use case and location,
+`<UseCase> @ <slug>`; a request that runs no command keeps its method and path. Open a slow one and
+see which child holds the time:
+
+* `command <Command>` — what decided it, and the statements it read;
+* `transaction` and its statements — the write (step 4);
+* `events <Handler>` — an event handler, the transactional ones inside the transaction;
+* `UniFi <action>` — the venue's controller, through the Tailscale proxy, with `server.address`: a
+  slow controller holds `/api/finish` and the authorization, not the rest of the portal.
+
+=== 6. The locks
+
+A process that starts migrates under a lock in Redis, and the backoffice takes Redis locks around a
+location's operations and around whatever takes access points. With Redis down or not answering:
+
+* a task that starts does not get past its migrations: its log repeats "The migration lock's Redis
+  instances did not answer; trying again" until it gives up with "Could not take the migration lock
+  within …";
+* the backoffice refuses operations and access point changes with `LockUnavailable`, "Not enough of
+  the lock's Redis instances answered in time for … Nothing was changed; try again in a moment.";
+* a held access points' lock, `captal:access-points`, refuses the next change with `AccessPointsBusy`
+  until the change holding it ends, or its 30 seconds pass if that change's process died.
+
+=== 7. The change feed
+
+The relay publishes rqlite's changes to SNS, and each task reads them from a queue of its own. A
+growing backlog or messages in the dead letters (`<prefix>-locations-dead-letter`,
+`<prefix>-mcp-dead-letter`) is a subscriber falling behind or failing:
+
+[source,bash]
+----
+for q in $(aws sqs list-queues --queue-name-prefix <prefix> --query 'QueueUrls' --output text); do
+  echo "$q $(aws sqs get-queue-attributes --queue-url "$q" \
+    --attribute-names ApproximateNumberOfMessages ApproximateNumberOfMessagesNotVisible \
+    --query 'Attributes' --output text)"
+done
+----
+
+The relay's own trace is `cdc ingest` per post rqlite makes; see xref:../cdc.adoc[Change data
+capture relay].
+
+=== 8. The logs
+
+[source,bash]
+----
+aws logs tail /ecs/captal-<slug> --since 15m
+aws logs tail /ecs/<prefix>-mcp --since 15m --filter-pattern '?ERROR ?WARN'
+----
+
+The JVM services' logs are also where a failed start says why, before any span exists.
+
+== What this plan does not see
+
+* *rqlite, Redis, the Tailscale proxy and OpenObserve* have CPU and memory per service in `AWS/ECS`,
+  not per task, and no network. rqlite's own counters are pulled from `/debug/vars` by hand; nothing
+  records them over time.
+* *A task's CPU throttling*: `/stats` reports it (`cpu_stats.throttling_data`), and `TaskMetrics`
+  does not record it.
+* *OpenObserve down* takes the traces and the container metrics with it: ECS, the load balancer and
+  CloudWatch's logs are what is left, steps 1, 2 and 8.

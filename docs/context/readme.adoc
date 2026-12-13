@@ -35,6 +35,10 @@ Read it before changing anything. Most of what is here was expensive to learn.
 | Something may be failing where nothing tests it, or you are about to "improve" something that was
   already measured and dropped. Risks, known limitations and gaps in the tests, nothing decided.
 
+| xref:slow-cluster-review.adoc[Reviewing a slow cluster]
+| A portal or the backoffice is slow or failing in production. What to look at, in which order, and
+  each service's endpoints, metrics and logs, now that Container Insights is off.
+
 | xref:conventions.adoc[Conventions]
 | You are writing code or a comment in this repository. Style, query naming, the comment policy,
   and the invariants an editor must not break.
