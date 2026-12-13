@@ -117,8 +117,8 @@ final case class DeployTargets(
     otlpEndpoint: Option[String] = None,
     otlpHeadersSecretArn: Option[String] = None,
     devEndpoints: Boolean = false,
-    /** The HTTP listener CloudFront forwards `/guest/s/*` to, where the access points' dispatch
-      * rules go ([[DispatchRules]]): `ALB_DISPATCH_LISTENER_ARN`.
+    /** The HTTP listener CloudFront forwards the paths under `/guest/s/` to, where the access
+      * points' dispatch rules go ([[DispatchRules]]): `ALB_DISPATCH_LISTENER_ARN`.
       */
     dispatchListenerArn: Option[String] = None):
 
