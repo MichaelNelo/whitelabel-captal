@@ -211,9 +211,12 @@ OpenObserve run no JVM and record none of these: ECS publishes every service's C
 
 Neither sends metrics of its own, so the backoffice — the one task that reaches both — reads them
 every minute, a daemon each (`Polled`, `RqliteMetrics`, `RedisMetrics` in `telemetry`, started in
-the backoffice's `Main`), and records them with its own metrics, under `captal-mcp`. Only where it
-exports its telemetry. A source that does not answer is logged when it stops and when it answers
-again, not every minute; what it answered last stands until then.
+the backoffice's `Main`), and sends them as the service each measures, `captal-rqlite` and
+`captal-redis`: each daemon records on a metrics-only SDK of its own (`Telemetry.meterFor`), exporting
+as the backoffice's does but under that `service.name`, which it sets over the backoffice's
+`OTEL_SERVICE_NAME`. Only where the backoffice exports its telemetry. A source that does not answer
+is logged when it stops and when it answers again, not every minute; what it answered last stands
+until then.
 
 *rqlite.* Through the node the database URL names, `/nodes?ver=2`: every node the cluster sees.
 Then, from each node that answers, `/debug/vars` and `/status`. Each point carries the node's
@@ -272,7 +275,8 @@ backoffice is told its ARN as `OTEL_EXPORTER_OTLP_HEADERS_SECRET_ARN` and refere
 location's task definition; a release sets it on every location it moves.
 
 |`OTEL_SERVICE_NAME`
-|`captal-mcp`, `captal-cdc`, and `captal-api` for every location.
+|`captal-mcp`, `captal-cdc`, and `captal-api` for every location. rqlite's and Redis's metrics,
+which the backoffice reads, go out as `captal-rqlite` and `captal-redis` (<<dependency-metrics>>).
 
 |`OTEL_RESOURCE_ATTRIBUTES`
 |`captal.location=<slug>`, on every location's API, to tell the portals apart.

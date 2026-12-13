@@ -39,14 +39,14 @@ CloudFront: read the target group rather than the domain.
 |rqlite (`<prefix>-rqlite`, three nodes)
 |`http://<node>:4001/readyz` from the tailnet; its container's check is `/readyz?noleader`
 |`rqlite_*` in OpenObserve, read every minute by the backoffice (leader, reachability, Raft indexes,
-sizes, Go memory, its ~215 counters), under `captal-mcp`; live, `/status`, `/nodes?ver=2&pretty` and
+sizes, Go memory, its ~215 counters), under `captal-rqlite`; live, `/status`, `/nodes?ver=2&pretty` and
 `/debug/vars` on each node from the tailnet; CPU and memory in `AWS/ECS`
 |`/ecs/<prefix>-rqlite`
 
 |Redis for the locks (`<prefix>-redis-lock-0`)
 |Not reachable from the tailnet: its running count, and the services' own complaints (below)
 |`redis_*` in OpenObserve, `INFO` read every minute by the backoffice (CPU time, memory, network,
-commands, clients, keys), under `captal-mcp`; `AWS/ECS`
+commands, clients, keys), under `captal-redis`; `AWS/ECS`
 |`/ecs/<prefix>-redis-lock`
 
 |OpenObserve (`<prefix>-openobserve`)
