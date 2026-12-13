@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import scala.jdk.CollectionConverters.*
 
 import io.opentelemetry.api.common.Attributes
+import io.opentelemetry.api.metrics.{Meter, MeterProvider}
 import io.opentelemetry.api.trace.{Span, SpanKind, StatusCode, Tracer}
 import io.opentelemetry.context.Context
 import io.opentelemetry.context.propagation.{TextMapGetter, TextMapPropagator, TextMapSetter}
@@ -21,7 +22,13 @@ final class Tracing private[telemetry] (
     tracer: Tracer,
     current: FiberRef[Context],
     work: FiberRef[Option[Tracing.Work]],
-    propagator: TextMapPropagator):
+    propagator: TextMapPropagator,
+    meters: MeterProvider):
+
+  /** A meter named `name` on the same SDK, exported with the spans: what a process records its
+    * metrics on.
+    */
+  def meter(name: String): Meter = meters.get(name)
 
   /** `effect` in a span named `name`, the child of the fiber's current one. */
   def span[R, E, A](

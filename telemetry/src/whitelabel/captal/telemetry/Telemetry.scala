@@ -49,7 +49,8 @@ object Telemetry:
       openTelemetry.getTracer(scope),
       current,
       work,
-      W3CTraceContextPropagator.getInstance())
+      W3CTraceContextPropagator.getInstance(),
+      openTelemetry.getMeterProvider)
 
   def span[R, E, A](
       name: String,
