@@ -79,6 +79,38 @@ a production trace carries shows as `\***` rather than as a pseudonym: two spans
 not show as one. It belongs in the API's and the backoffice's task definitions as a secret, by
 `valueFrom`, like `OTEL_EXPORTER_OTLP_HEADERS`.
 
+== Observability: a session's journey, the business in metrics, dashboards and alerts
+
+Agreed on 2026-12-13:
+
+* *The session on every request's span.* The API's server span carries `session.id`, in clear —
+  though the session cookie's value is the session id, and so works as its credential: OpenObserve is
+  reached only through the Tailscale proxy, and what a session is worth is one guest's access — with
+  `session.phase` at the request's start, `location.slug`, and on a failure the `error.id` that
+  `ApiErrors` records. Set where the session is resolved, so that every route carries them; the
+  portal's own error reports (`ClientErrorReport`) carry the session too. A session's journey is then
+  a query over one trace per request: a trace per session would be exported only when it ended, and
+  lost with a guest who leaves.
+* *The business in metrics, from an event handler in the process.* It counts the events into the
+  API's metrics SDK, whose periodic reader exports every minute: sessions started, surveys answered by
+  kind, videos watched and their seconds (`VideoVisualized.durationWatched`), processes finished,
+  access granted. Each measurement is recorded with the fiber's span context (`Tracing`'s
+  `FiberRef[Context]`, which OpenTelemetry's thread-local context is not), so each series carries
+  exemplars of the traces behind it, which OpenObserve draws on PromQL charts and opens the trace from
+  (since v1.1.0). After the commit, so a rolled-back event counts nothing; no session on a metric,
+  which would make a series of each. It gives no counts from before it is deployed, and loses up to a
+  minute of them when a process dies before exporting: the database stays the record.
+* *Dashboards* kept as JSON in the repository and created through OpenObserve's API, since their
+  metadata lives only in OpenObserve's SQLite on EFS: a session's journey (the flow it is in, its last
+  ten), the technical one (latency, requests, errors, the containers, rqlite, Redis) and the
+  business one (the counts and the funnel from entering to access).
+* *Alerts inside OpenObserve, with no destination*, which v1.2.0 allows. Each evaluation goes to the
+  organization's `triggers` stream whatever `ZO_USAGE_REPORTING_ENABLED` says
+  (`publish_triggers_usage` is unconditional in v1.2.0), shown in the alert's history and readable
+  by a dashboard panel. Nobody is notified until a channel is chosen.
+
+Open: which alerts and at what thresholds; where the dashboards' JSON lives and what applies it.
+
 == Logs go to CloudWatch, apart from their traces
 
 Every task logs through `awslogs` (`mcp/aws/Deploy.scala` for the locations, the modules for the
