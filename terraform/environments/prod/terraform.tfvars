@@ -17,3 +17,9 @@ rqlite_memory        = 512
 # every node: the data survives through the S3 backup alone, so check the backup bucket holds a
 # recent version before applying a new one.
 rqlite_image_tag = "1.0.8"
+
+# OpenObserve in Jaeger's place, its data in S3 and the metadata that finds it on EFS
+# (`openobserve_persist_data`, on by default). Its UI is reached from the tailnet, at the task's
+# private address on port 5080, as `admin@captal.local` with the password in the secret the
+# `openobserve_root_password_secret_arn` output names.
+enable_openobserve = true
