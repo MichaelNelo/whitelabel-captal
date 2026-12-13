@@ -203,8 +203,55 @@ them. None until a second reading.
 The service and the location are the resource's, as on every span (`OTEL_SERVICE_NAME`,
 `OTEL_RESOURCE_ATTRIBUTES`). Outside ECS there is no such endpoint and nothing is recorded; a start
 whose stats never answer is warned of and records none. rqlite, Redis, the Tailscale proxy and
-OpenObserve run no JVM and record none: ECS publishes every service's CPU and memory in `AWS/ECS`,
-free, which is what is left of theirs.
+OpenObserve run no JVM and record none of these: ECS publishes every service's CPU and memory in
+`AWS/ECS`, free, and the backoffice reads rqlite's and Redis's own numbers (below).
+
+[[dependency-metrics]]
+== rqlite's and Redis's metrics
+
+Neither sends metrics of its own, so the backoffice — the one task that reaches both — reads them
+every minute, a daemon each (`Polled`, `RqliteMetrics`, `RedisMetrics` in `telemetry`, started in
+the backoffice's `Main`), and records them with its own metrics, under `captal-mcp`. Only where it
+exports its telemetry. A source that does not answer is logged when it stops and when it answers
+again, not every minute; what it answered last stands until then.
+
+*rqlite.* Through the node the database URL names, `/nodes?ver=2`: every node the cluster sees.
+Then, from each node that answers, `/debug/vars` and `/status`. Each point carries the node's
+`rqlite.node.id` and `server.address`.
+
+[cols="2,3"]
+|===
+|Metric |What
+
+|`rqlite.node.reachable`, `rqlite.node.leader`
+|1 or 0, as the asked node sees each node: no node at 1 in `leader` is a cluster that takes no write.
+
+|`rqlite.<map>.<key>`
+|Every number of every map of `/debug/vars` but the command line and the Go runtime's — `http`,
+`db`, `store`, `snapshot`, `uploader`, `cdc.service` and the rest, about 215 — named, typed and
+measured as rqlite's own OTLP export names them (built, and switched off as of 10.10): a gauge for a
+duration (ms, or µs for `_us`), a size, a ratio or a `last_` value, a counter otherwise.
+
+|`rqlite.raft.commit_index`, `rqlite.raft.applied_index`
+|From `/status`: what the node's log has committed and what its database has applied. A gap that
+grows is a node falling behind.
+
+|`rqlite.db.size`, `rqlite.dir.size`
+|The SQLite file and the node's data directory, in bytes.
+
+|`rqlite.memstats.heap_alloc`, `rqlite.memstats.sys`
+|The Go heap in use, and the memory the process took from the system.
+|===
+
+*Redis.* `INFO` on each instance at `REDIS_LOCK_ADDRESSES`, named as the OpenTelemetry Collector's
+Redis receiver names them, each point carrying `server.address` and `server.port`:
+`redis.cpu.time` (by `state`, `sys` or `user`), `redis.memory.used`, `redis.memory.rss`,
+`redis.memory.fragmentation_ratio`, `redis.net.input`, `redis.net.output`, `redis.commands`,
+`redis.commands.processed`, `redis.clients.connected`, `redis.connections.received`,
+`redis.connections.rejected`, `redis.keyspace.hits`, `redis.keyspace.misses`, `redis.keys.expired`,
+`redis.keys.evicted`, `redis.uptime`, and `redis.db.keys` by `db`: the locks held.
+
+With the backoffice down, none of these is read.
 
 == Configuration
 

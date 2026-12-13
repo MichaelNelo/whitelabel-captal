@@ -38,13 +38,15 @@ CloudFront: read the target group rather than the domain.
 
 |rqlite (`<prefix>-rqlite`, three nodes)
 |`http://<node>:4001/readyz` from the tailnet; its container's check is `/readyz?noleader`
-|`/status`, `/nodes?ver=2&pretty` and `/debug/vars` on each node from the tailnet; `AWS/ECS` (no
-JVM, so no `container_*`)
+|`rqlite_*` in OpenObserve, read every minute by the backoffice (leader, reachability, Raft indexes,
+sizes, Go memory, its ~215 counters), under `captal-mcp`; live, `/status`, `/nodes?ver=2&pretty` and
+`/debug/vars` on each node from the tailnet; CPU and memory in `AWS/ECS`
 |`/ecs/<prefix>-rqlite`
 
 |Redis for the locks (`<prefix>-redis-lock-0`)
 |Not reachable from the tailnet: its running count, and the services' own complaints (below)
-|`AWS/ECS`
+|`redis_*` in OpenObserve, `INFO` read every minute by the backoffice (CPU time, memory, network,
+commands, clients, keys), under `captal-mcp`; `AWS/ECS`
 |`/ecs/<prefix>-redis-lock`
 
 |OpenObserve (`<prefix>-openobserve`)
@@ -119,8 +121,16 @@ aws cloudwatch get-metric-statistics --namespace AWS/ECS --metric-name CPUUtiliz
 
 === 4. The database
 
-rqlite is what every location and the backoffice share, so a slow one slows them all. Find the nodes
-and ask each, from the tailnet:
+rqlite is what every location and the backoffice share, so a slow one slows them all.
+
+Over time, in OpenObserve (read every minute by the backoffice, see
+xref:../tracing.adoc#dependency-metrics[Tracing]): `rqlite_node_leader` and
+`rqlite_node_reachable` per node — no node leading, or the leader changing, and no write lands;
+`rqlite_raft_commit_index` against `rqlite_raft_applied_index` — a node whose applied index falls
+behind its commit index is slow to apply; the rate of `rqlite_http_executions` and
+`rqlite_http_queries`; `rqlite_db_size`; and `rqlite_memstats_sys` against the task's memory.
+
+Now, find the nodes and ask each, from the tailnet:
 
 [source,bash]
 ----
@@ -156,7 +166,15 @@ see which child holds the time:
 === 6. The locks
 
 A process that starts migrates under a lock in Redis, and the backoffice takes Redis locks around a
-location's operations and around whatever takes access points. With Redis down or not answering:
+location's operations and around whatever takes access points.
+
+Redis's own numbers are in OpenObserve, read every minute by the backoffice: the rate of
+`redis_cpu_time` (by `state`), `redis_memory_used` and `redis_memory_rss`, `redis_net_input` and
+`redis_net_output`, `redis_commands` (operations per second), `redis_clients_connected`, and
+`redis_db_keys` — the locks held. Their line stopping is the backoffice no longer reaching Redis, and
+the backoffice's log says so once.
+
+With Redis down or not answering:
 
 * a task that starts does not get past its migrations: its log repeats "The migration lock's Redis
   instances did not answer; trying again" until it gives up with "Could not take the migration lock
@@ -196,10 +214,13 @@ The JVM services' logs are also where a failed start says why, before any span e
 
 == What this plan does not see
 
-* *rqlite, Redis, the Tailscale proxy and OpenObserve* have CPU and memory per service in `AWS/ECS`,
-  not per task, and no network. rqlite's own counters are pulled from `/debug/vars` by hand; nothing
-  records them over time.
+* *rqlite's CPU and network*: its numbers say neither, so its CPU is the service's in `AWS/ECS` and
+  its network is not seen. Redis has both in its own numbers.
+* *The Tailscale proxy and OpenObserve* have CPU and memory per service in `AWS/ECS`, not per task,
+  and no network.
+* *The backoffice down* stops the reading of rqlite's and Redis's numbers with it: the endpoints of
+  step 4 and `AWS/ECS` are what is left for them.
 * *A task's CPU throttling*: `/stats` reports it (`cpu_stats.throttling_data`), and `TaskMetrics`
   does not record it.
-* *OpenObserve down* takes the traces and the container metrics with it: ECS, the load balancer and
+* *OpenObserve down* takes the traces and every metric of this plan but AWS's with it: ECS, the load balancer and
   CloudWatch's logs are what is left, steps 1, 2 and 8.
