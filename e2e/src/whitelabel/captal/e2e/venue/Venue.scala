@@ -28,7 +28,7 @@ object Venue:
   final case class Call(mac: String, action: String, timeLimitMinutes: Option[Int], apiKey: String)
 
   /** What the load balancer answers a phone UniFi sends to its external portal server with `query`:
-    * `/guest/s/default/`, over HTTP as Global Accelerator reaches it, the redirect not followed.
+    * `/guest/s/default/`, over HTTP as CloudFront forwards it, the redirect not followed.
     * The status, and the `Location` a dispatch rule answers.
     */
   def dispatch(query: String): (Int, Option[String]) =

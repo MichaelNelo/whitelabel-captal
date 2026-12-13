@@ -69,9 +69,10 @@ The integration is not a module. Its moving parts are spread across five of them
 | The access points a deploy or a resume takes as its run starts, and the refusal of a start that
   meets another location's on one of them.
 
-| `terraform/modules/{tailscale-proxy,global-accelerator}`, `mcp/…/aws/DispatchRules.scala`
-| The network path: the proxy out to the customer LAN, the static IPv4 the controller points at,
-  and the load balancer's rule per access point that turns its MAC into its portal.
+| `terraform/modules/{tailscale-proxy,cloudfront}`, `mcp/…/aws/DispatchRules.scala`
+| The network path: the proxy out to the customer LAN, the domain's `/guest/s/*` the link shortener
+  sends a guest to, and the load balancer's rule per access point that turns its MAC into its
+  portal.
 |===
 
 == End-to-end flow
@@ -82,10 +83,10 @@ The integration is not a module. Its moving parts are spread across five of them
  2. Controller redirects the device to the external portal server, carrying the session's
     parameters as a query string.
  3. (Deployed only) the ALB's HTTP listener, reached through the link shortener, which sends the
-    guest to the domain's `/guest/s/default/` with the query and its fingerprint and CloudFront
-    forwards there, or through the Global Accelerator IP. Its rule for the MAC in the `ap`
-    parameter — written by the backoffice for the running location that has that access point —
-    302s to the portal, preserving the query string.
+    guest to the domain's `/guest/s/default/` with the query and its fingerprint, and CloudFront,
+    which forwards that path there. Its rule for the MAC in the `ap` parameter — written by the
+    backoffice for the running location that has that access point — 302s to the portal,
+    preserving the query string.
  4. The SPA loads, reads the query parameters and forwards them as `X-*` headers on
     `GET /api/status`, whose `EnterPortalCommand` checks that the location is deployed and that
     `X-Ap-Mac` is one of its access points, and starts the session, its `ap_mac` included.
@@ -445,9 +446,9 @@ no location is configured with one that answers to it.
 | `location_access_points.redirect_url` | `LocationAccessPointRow.redirectUrl` | TEXT | optional |
   the portal, `<PUBLIC_BASE_URL>/<slug>/` | Overrides where the access point's dispatch rule sends
   the guests who join through it while this location takes them, preserving the controller's query
-  parameters. For a portal SPA running elsewhere behind this system's static IP; not where a guest
+  parameters. For a portal SPA running elsewhere behind this system's dispatcher; not where a guest
   goes after authorizing. Refused unless the load balancer's redirect can spell it
-  (<<static-ipv4-and-the-portal-dispatcher>>).
+  (<<the-portal-dispatcher>>).
 | `location_access_points.unifi_is_enabled` | `LocationAccessPointRow.unifiIsEnabled` | INTEGER |
   optional | `1` | Whether this location's portal calls the AP's controller at all. `0` skips both
   authorize and revoke for its guests, whatever else is configured, and keeps the stored settings
@@ -701,22 +702,15 @@ by the Tailscale overlay, not by the TLS session: the tunnel is what authenticat
 encrypts the carriage. In local development, where there is no tunnel, the call is plain trust-all
 HTTPS on the LAN.
 
-=== Static IPv4 and the portal dispatcher
+[[the-portal-dispatcher]]
+=== The portal dispatcher
 
-The controller's External Portal Server field validates as IPv4 only — it takes no hostname — so the
-portal needs a stable address rather than a CloudFront domain.
+The controller sends a guest to the link shortener in front of the portals, which sends it on to
+`https://<domain>/guest/s/default/` with UniFi's parameters and the fingerprint it computes.
+CloudFront forwards `/guest/s/*` to the ALB's HTTP listener, never cached and with the whole query
+string.
 
-`terraform/modules/global-accelerator/` provisions a standard accelerator (`ip_address_type =
-IPV4`), which yields two static anycast IPv4 addresses that survive ALB recreation. Either one goes
-in the controller's External Portal Server field. The listener is TCP/80 with
-`client_affinity = NONE`, and the endpoint group sends 100% of traffic to the ALB, health-checked on
-`GET /` port 80 (the ALB's 301 counts as healthy).
-
-The link shortener in front of the portals takes the other way in: it sends the guest to
-`https://<domain>/guest/s/default/` with UniFi's parameters and the fingerprint it computes, and
-CloudFront forwards `/guest/s/*` to the same listener, never cached and with the whole query string.
-
-The next hop is the ALB's HTTP listener, where the backoffice keeps one rule per access point's MAC
+There the backoffice keeps one rule per access point's MAC
 (`DispatchRules`, see xref:mcp.adoc#dispatch-rules[Dispatch rules]):
 
 . *It matches* `/guest/s/*` with the MAC in the `ap` query parameter, written as UniFi writes it,
@@ -744,9 +738,8 @@ MACs no location is configured with.
 So a location takes over an AP from another by pausing the old one and deploying or resuming
 itself: the AP's guests go to the location that took it.
 
-So the AP MAC is what selects the portal: one address — the domain's `/guest/s/`, or the static IP
-— serves every location, and a new location needs only to be configured with its access points. The accelerator is behind `enable_global_accelerator`,
-which environments that do not integrate with UniFi leave off; the rules are written either way. See
+So the AP MAC is what selects the portal: one address, the domain's `/guest/s/`, serves every
+location, and a new location needs only to be configured with its access points. See
 xref:infrastructure.adoc[Infrastructure].
 
 == Known caveats

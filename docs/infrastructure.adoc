@@ -148,9 +148,6 @@ their objects; a release, which publishes the client to the assets bucket.
 |`elasticfilesystem`
 |rqlite's file system, on the single-node branch.
 
-|`lambda`, `globalaccelerator`
-|The portal dispatcher and the accelerator in front of it.
-
 |`secretsmanager`
 |The backoffice's admin token and Tailscale's auth key.
 
@@ -216,7 +213,6 @@ Per-environment sizing, as committed:
 |`desired_count` (API tasks) |1 |2
 |`enable_dns` |false |true
 |`enable_tailscale` |false |true
-|`enable_global_accelerator` |false |true
 |`mcp_create_test_user` |true |(unset → false)
 |===
 
@@ -229,13 +225,12 @@ that task (`localStackInfra`, `tofuSources`, `resetLocalStack`, IAM soft mode, a
 itself asserts) belong to xref:testing.adoc[Test strategy]; this section covers the three structural
 facts about the configuration and its state that make that task possible at all.
 
-`environments/local/terraform.tfvars` turns off four things, each for its own reason: `enable_dns`
+`environments/local/terraform.tfvars` turns off three things, each for its own reason: `enable_dns`
 (nothing emulates DNS validation, so a certificate would sit in `PENDING_VALIDATION` forever and the
 apply would hang — CloudFront falls back to its own default certificate and generated domain name),
 `enable_tailscale` (the provider would call Tailscale's real API, and reaching into the network from
-a laptop is what `docker exec` already does here), `enable_global_accelerator` (not emulated,
-and it brings the portal-dispatcher Lambda with it, which exists only for real captive-portal
-hardware), and `enable_cloud_map` (LocalStack offers Cloud Map only on its Ultimate licence; see
+a laptop is what `docker exec` already does here), and `enable_cloud_map` (LocalStack offers Cloud
+Map only on its Ultimate licence; see
 <<service-names>>). Everything else runs as in AWS: three rqlite tasks, the change data capture relay and the
 backoffice, released by `mill mcp.dev` (see xref:development.adoc[Local development]). One thing
 runs here alone, `enable_unifi_fake`: `modules/unifi-fake`, a stand-in for a venue's UniFi
@@ -528,7 +523,7 @@ Function attached, an `ordered_cache_behavior` on `/ui/*` serving the MCP App pa
 S3 with `Access-Control-Allow-Origin: *` added by a response headers policy, one on `/*/api/*`
 forwarding to the ALB with every HTTP method including the four that write, and one on
 `/guest/s/*` forwarding to the HTTP listener, where the access points' dispatch rules are
-(<<_global_accelerator_and_the_portal_dispatcher>>), never cached and with the whole query string. The backoffice shares the distribution's domain: its paths (`/mcp`,
+(<<_the_portal_dispatcher>>), never cached and with the whole query string. The backoffice shares the distribution's domain: its paths (`/mcp`,
 `/mcp/*`, `/.well-known/*`, and under `/ui/` only `/ui/runs/*` and `/ui/unifi`, the posts its pages
 make) go to the ALB with the same policies as the API, and ahead of `/ui/*`, because the first
 behavior that matches wins. The bucket carries a CORS rule allowing `PUT`, `GET` and `HEAD` from
@@ -581,21 +576,12 @@ it travels with `enable_dns`, because a certificate validated by records in a zo
 exist would sit in `PENDING_VALIDATION` forever and the apply would wait on something that cannot
 happen.
 
-=== Global Accelerator and the portal dispatcher
+=== The portal dispatcher
 
-Two static anycast IPv4 addresses in front of the ALB, because UniFi's External Portal Server field
-validates only IPv4 and the addresses have to survive the ALB itself being recreated.
-`modules/global-accelerator`'s listener is TCP on port 80 only — captive-portal redirect traffic from
-a UniFi gateway is always HTTP, since a device mid-captive-portal does not trust a certificate for a
-literal IP address, and HTTPS traffic still reaches CloudFront directly rather than through the
-accelerator. Its health check tolerates the ALB's own `301` HTTP→HTTPS redirect as a pass
-(`200`–`399`).
-
-The portal dispatcher is the ALB's HTTP listener itself, the one the accelerator reaches and the one
-CloudFront forwards `/guest/s/*` to. A guest arrives at `/guest/s/<site>/` with the access point's
-MAC in `ap` either way: from the link shortener in front of the portals, which sends it to the
-domain's `/guest/s/default/` with UniFi's parameters and its fingerprint, or straight from a gateway
-pointed at the accelerator's address. The backoffice keeps
+The portal dispatcher is the ALB's HTTP listener itself, the one CloudFront forwards `/guest/s/*`
+to. A guest arrives there from the link shortener in front of the portals, which sends it to the
+domain's `/guest/s/default/` with UniFi's parameters, the access point's MAC in `ap` among them,
+and the fingerprint it computes. The backoffice keeps
 one rule there per MAC (`DispatchRules`, see xref:mcp.adoc#dispatch-rules[Dispatch rules]): a
 `path-pattern` of `/guest/s/*`, a `query-string` condition on `ap`, and a `302` redirect to the
 location's portal, `PUBLIC_BASE_URL` with the slug, or to the access point's own address, keeping
@@ -604,7 +590,7 @@ the query with `#{query}`. The configuration owns the rule for every other acces
 last a listener takes, which every rule the backoffice numbers stays below. Nothing runs per
 request, so there is no cold start; the rules count against the load balancer's quota of 100
 (adjustable), one per access point. See
-xref:unifi.adoc#static-ipv4-and-the-portal-dispatcher[the portal dispatcher].
+xref:unifi.adoc#the-portal-dispatcher[the portal dispatcher].
 
 === Tailscale proxy
 

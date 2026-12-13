@@ -103,16 +103,6 @@ in. Agreed on 2026-12-12, once OpenObserve runs in production:
 Then the other log groups go, with the group the backoffice creates for each location and its
 `LocationLogs` permissions.
 
-== Global Accelerator goes
-
-Decided on 2026-12-12. It gives a controller's External Portal a static IPv4 in front of the ALB's
-HTTP listener (`terraform/main.tf`, `enable_global_accelerator`, on by default), and nothing needs
-it any more: the link shortener sends guests to the domain's `/guest/s/default/`, which CloudFront
-forwards to the same listener and its MAC rules. Settling it, once no controller is set to one of
-the accelerator's addresses: `enable_global_accelerator = false`, then the module, its outputs, and
-what documents it — `unifi.adoc`, `infrastructure.adoc`, the comment on
-`DeployTargets.dispatchListenerArn`.
-
 == The backoffice's runner queries outside any trace
 
 `OperationRunner` reads the next run in a loop (`.forever`) and refreshes the heartbeat of the one

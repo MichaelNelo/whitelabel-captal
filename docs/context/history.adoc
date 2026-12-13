@@ -86,6 +86,14 @@ Deleted from the OpenTofu configuration in favour of the account's default VPC. 
 first, while `dev` still lived in the VPC that module created; the environments built since,
 `local` and `prod`, are on the default VPC.
 
+=== `modules/global-accelerator`
+
+Two static IPv4 addresses in front of the load balancer's HTTP listener, because the controller's
+External Portal Server field was taken to accept an IPv4 alone. Removed on 2026-12-13, once the link
+shortener in front of the portals sent every guest to the domain's `/guest/s/default/` and
+CloudFront forwarded that path to the same listener: nothing pointed at the addresses any more.
+Applying the removal released them; a new accelerator would have others.
+
 === `modules/mcp-iam`
 
 Replaced by `modules/mcp`, which deploys the backoffice service and grants it what it actually
