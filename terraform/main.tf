@@ -468,20 +468,6 @@ resource "aws_vpc_security_group_ingress_rule" "rqlite_from_tailscale_proxy" {
   referenced_security_group_id = module.tailscale_proxy[0].security_group_id
 }
 
-# Global Accelerator — static IPv4 in front of the ALB so UniFi External Portal
-# Server (which validates the field as IPv4 only) has something stable to point
-# at. Wraps the ALB at TCP/80, where the backoffice's rule for each access point's
-# MAC redirects its guests to their portal; HTTPS keeps going directly to CloudFront.
-module "global_accelerator" {
-  source = "./modules/global-accelerator"
-  count  = var.enable_global_accelerator ? 1 : 0
-
-  project_name = var.project_name
-  environment  = var.environment
-  aws_region   = var.aws_region
-  alb_arn      = module.alb.alb_arn
-}
-
 # Secret container for the Tailscale auth key. The VALUE is set by the
 # aws_secretsmanager_secret_version below, which reads from the
 # tailscale_tailnet_key resource — full automation, no manual put-secret-value.

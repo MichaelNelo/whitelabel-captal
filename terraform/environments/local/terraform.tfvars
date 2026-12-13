@@ -23,14 +23,11 @@ aws_endpoint_url = "http://localhost:4567"
 #     certificate and its generated domain name, which is all a local run addresses.
 #   - tailscale: the provider talks to Tailscale's real API, and reaching into the network from a
 #     laptop is what `docker exec` already does here.
-#   - global accelerator: not emulated. The load balancer's HTTP listener it would sit in front of,
-#     with the backoffice's rule for each access point's MAC, is reached directly instead.
 #   - cloud map: LocalStack offers it only on its Ultimate licence. A private Route 53 zone of the
 #     same name takes its place, its records kept by `modules/local-discovery`.
-enable_dns                = false
-enable_tailscale          = false
-enable_global_accelerator = false
-enable_cloud_map          = false
+enable_dns       = false
+enable_tailscale = false
+enable_cloud_map = false
 
 # On here alone: a stand-in for a venue's UniFi controller, as `unifi.captal.local:8443`, which the
 # end-to-end features point their locations at to check what access a guest was given. Its record of

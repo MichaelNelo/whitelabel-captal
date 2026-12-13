@@ -41,7 +41,7 @@ output "alb_listener_arn" {
 }
 
 output "alb_dispatch_listener_arn" {
-  description = "Listener the access points' dispatch rules hang off: the HTTP one, which Global Accelerator's address reaches and UniFi sends guests to."
+  description = "Listener the access points' dispatch rules hang off: the HTTP one, which CloudFront forwards `/guest/s/*` to, where the link shortener sends a guest."
   value       = module.alb.http_listener_arn
 }
 
@@ -83,18 +83,6 @@ output "rqlite_ecr_repository_url" {
 output "rqlite_service_name" {
   description = "RQLite ECS service name"
   value       = module.rqlite.service_name
-}
-
-# ─── Global Accelerator (UniFi External Portal Server static IPv4) ──────────
-
-output "global_accelerator_ips" {
-  description = "Two static IPv4 addresses for UniFi External Portal Server. Pick either. Empty when enable_global_accelerator = false."
-  value       = var.enable_global_accelerator ? module.global_accelerator[0].static_ips : []
-}
-
-output "global_accelerator_dns_name" {
-  description = "Global Accelerator DNS name (alternative when the client supports hostnames). Null when GA is disabled."
-  value       = var.enable_global_accelerator ? module.global_accelerator[0].accelerator_dns_name : null
 }
 
 
