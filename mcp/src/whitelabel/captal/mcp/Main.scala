@@ -38,7 +38,8 @@ import whitelabel.captal.platform.locks.{DistributedLock, Redlock}
 import whitelabel.captal.platform.operations.OperationQueue
 import whitelabel.captal.platform.schema.{QuillSqlite, RqliteDataSource, TracedSqlite}
 import whitelabel.captal.platform.traces.Traces
-import whitelabel.captal.telemetry.Telemetry
+import com.typesafe.config.ConfigFactory
+import whitelabel.captal.telemetry.{Polled, RedisMetrics, RqliteMetrics, Telemetry}
 import zio.*
 import zio.http.{Handler, Method, Middleware, Request, Response, Routes, Server, handler}
 import whitelabel.captal.telemetry.Tracing
@@ -199,6 +200,7 @@ object Main extends ZIOAppDefault:
             .mapError(new IllegalStateException(_))
             .zipLeft(VideoFileCollector.runner.flatMap(followChanges))
             .zipLeft(startRunner(infra))
+            .zipLeft(watchDependencies)
             .flatMap: origin =>
               // Read off the same store, so the origin the pages declare and the URL they name
               // cannot disagree.
@@ -263,6 +265,37 @@ object Main extends ZIOAppDefault:
         _ <- ZIO.logInfo("Operation runner started")
         _ <- dispatch.write(DispatchQuery.All).forkScoped
       yield ()
+
+  /** rqlite's and Redis's own numbers, which neither sends, read every minute by a daemon each and
+    * recorded with this server's metrics: the backoffice is the one task that reaches both. Only
+    * where it exports its telemetry (`OTEL_EXPORTER_OTLP_ENDPOINT`), as anywhere else the reading
+    * would go nowhere.
+    */
+  private val watchDependencies: URIO[Scope & Tracing, Unit] =
+    ZIO
+      .when(sys.env.get("OTEL_EXPORTER_OTLP_ENDPOINT").exists(_.trim.nonEmpty)):
+        ZIO.serviceWithZIO[Tracing]: tracing =>
+          val meter = tracing.meter("whitelabel.captal.dependencies")
+          val database = ZIO
+            .attempt(ConfigFactory.load().getString("database.jdbcUrl"))
+            .option
+            .map(_.flatMap(RqliteMetrics.baseOf))
+          val locks = System
+            .env("REDIS_LOCK_ADDRESSES")
+            .orDie
+            .map(_.toList.flatMap(RedisMetrics.addressesOf))
+          for
+            base      <- database
+            addresses <- locks
+            _         <-
+              ZIO.foreachDiscard(base)(node =>
+                Polled.every(meter, 1.minute, "rqlite's metrics")(RqliteMetrics.reader(node)))
+            _ <-
+              ZIO.when(addresses.nonEmpty)(
+                Polled.every(meter, 1.minute, "Redis's metrics")(RedisMetrics.reader(addresses)))
+            _ <- ZIO.logInfo("Reading rqlite's and Redis's metrics every minute")
+          yield ()
+      .unit
 
   type Layers =
     CaptalMcp.Env & Option[InfraStore] & Server & OperationQueue & OperationFlows.Complete &
