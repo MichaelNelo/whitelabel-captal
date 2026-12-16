@@ -1,0 +1,253 @@
+{
+  "resources":{
+  "includes":[{
+    "pattern":"\\QMETA-INF/native/libnetty_transport_native_epoll_x86_64.so\\E"
+  }, {
+    "pattern":"\\QMETA-INF/services/ch.qos.logback.classic.spi.Configurator\\E"
+  }, {
+    "pattern":"\\QMETA-INF/services/io.opentelemetry.context.ContextStorageProvider\\E"
+  }, {
+    "pattern":"\\QMETA-INF/services/io.opentelemetry.sdk.common.export.GrpcSenderProvider\\E"
+  }, {
+    "pattern":"\\QMETA-INF/services/java.lang.System$LoggerFinder\\E"
+  }, {
+    "pattern":"\\QMETA-INF/services/java.net.spi.InetAddressResolverProvider\\E"
+  }, {
+    "pattern":"\\QMETA-INF/services/java.net.spi.URLStreamHandlerProvider\\E"
+  }, {
+    "pattern":"\\QMETA-INF/services/java.nio.channels.spi.AsynchronousChannelProvider\\E"
+  }, {
+    "pattern":"\\QMETA-INF/services/java.nio.channels.spi.SelectorProvider\\E"
+  }, {
+    "pattern":"\\QMETA-INF/services/java.time.zone.ZoneRulesProvider\\E"
+  }, {
+    "pattern":"\\QMETA-INF/services/javax.xml.parsers.SAXParserFactory\\E"
+  }, {
+    "pattern":"\\QMETA-INF/services/javax.xml.stream.XMLInputFactory\\E"
+  }, {
+    "pattern":"\\QMETA-INF/services/org.apache.commons.logging.LogFactory\\E"
+  }, {
+    "pattern":"\\QMETA-INF/services/org.flywaydb.core.extensibility.Plugin\\E"
+  }, {
+    "pattern":"\\QMETA-INF/services/org.slf4j.spi.SLF4JServiceProvider\\E"
+  }, {
+    "pattern":"\\QMETA-INF/services/software.amazon.awssdk.http.SdkHttpService\\E"
+  }, {
+    "pattern":"\\Qapplication.conf\\E"
+  }, {
+    "pattern":"\\Qapplication.json\\E"
+  }, {
+    "pattern":"\\Qapplication.properties\\E"
+  }, {
+    "pattern":"\\Qcats/FlatMap.class\\E"
+  }, {
+    "pattern":"\\Qcats/Traverse$.class\\E"
+  }, {
+    "pattern":"\\Qcats/Traverse.class\\E"
+  }, {
+    "pattern":"\\Qcats/instances/ListInstances.class\\E"
+  }, {
+    "pattern":"\\Qcats/instances/OptionInstances.class\\E"
+  }, {
+    "pattern":"\\Qcommons-logging.properties\\E"
+  }, {
+    "pattern":"\\Qdb/callback\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20260223050009__initial_schema.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20260301214119__add_category_to_localized_texts.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20260301214120__add_welcome_phase.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20260308081201__add_advertiser_videos.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20260308081202__rename_propaganda_to_promo.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20260308081203__add_devices_table.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20260317135620__add_advertiser_video_surveys.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20260317135621__add_event_log.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20260330220146__add_locations.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20260330223224__add_provision_manifest.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20260402005559__add_captive_portal_fields.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20260402005600__add_location_id_to_localized_texts.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20260402005601__add_name_to_surveys.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20260515205735__add_click_id_to_sessions.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20260515225546__add_product_campaign_id_to_videos.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20260523074802__add_unifi_fields_to_locations.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20260523151409__add_access_expires_at.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20260530072129__unifi_v1_api.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20260530081327__ap_mac_into_unifi_block.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20260916124711__add_is_active_granularity.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20260918053727__video_status.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261005153646__mcp_tokens.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261005153839__english_video_types.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261006112115__drop_provision_manifest.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261028012347__mcp_deploy_runs.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261029082052__unifi_is_enabled.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261030080230__video_files_and_playbacks.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261030102052__expired_playbacks.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261030171230__device_fingerprints.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261030235941__errors.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261102112732__location_recovery.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261104102301__fingerprint.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261104114327__mac_as_integer.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261104125153__terms_of_service.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261111175814__fingerprint_is_required.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261113101158__access_points.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261115012850__location_state.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261115012851__location_state_from_runs.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261115024728__access_point_settings.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261115025122__event_log_actor.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261115174446__location_current_run.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261116101907__drop_lock_leftovers.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration/V20261124220608__access_points_and_controllers.sql\\E"
+  }, {
+    "pattern":"\\Qdb/migration\\E"
+  }, {
+    "pattern":"\\Qdb/race/V1__race_marker.sql\\E"
+  }, {
+    "pattern":"\\Qdb/race\\E"
+  }, {
+    "pattern":"\\Qio/rqlite/jdbc/version\\E"
+  }, {
+    "pattern":"\\Qlibrary.properties\\E"
+  }, {
+    "pattern":"\\Qlogback-test.scmo\\E"
+  }, {
+    "pattern":"\\Qlogback-test.xml\\E"
+  }, {
+    "pattern":"\\Qlogback.scmo\\E"
+  }, {
+    "pattern":"\\Qlogback.xml\\E"
+  }, {
+    "pattern":"\\Qmozilla/public-suffix-list.txt\\E"
+  }, {
+    "pattern":"\\Qorg/flywaydb/core/internal/version.txt\\E"
+  }, {
+    "pattern":"\\Qreference.conf\\E"
+  }, {
+    "pattern":"\\Qsoftware/amazon/awssdk/global/handlers/execution.interceptors\\E"
+  }, {
+    "pattern":"\\Qsoftware/amazon/awssdk/services/sns/execution.interceptors\\E"
+  }, {
+    "pattern":"\\Qsoftware/amazon/awssdk/services/sqs/execution.interceptors\\E"
+  }, {
+    "pattern":"\\Qtest.conf\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/Flow$$anon$1.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/Flow$$anon$2.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/Flow$.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/management/CreateLocationHandler$.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/management/Decided$.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/management/Location$package$.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/management/RegisterAccessPointHandler$$anon$3.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/management/RegisterAccessPointHandler$.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/management/RemoveAccessPointHandler$.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/management/RemoveControllerHandler$$anon$7.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/management/RemoveControllerHandler$.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/management/StartOperationHandler$$anon$1.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/management/StartOperationHandler$.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/management/UpdateAccessPointHandler$$anon$4.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/management/UpdateAccessPointHandler$.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/management/UpdateControllerHandler$$anon$6.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/management/UpdateControllerHandler$.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/portal/AcceptTermsHandler$$anon$2.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/portal/AcceptTermsHandler$.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/portal/AnswerAdvertiserHandler$$anon$1.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/portal/AnswerEmailHandler$$anon$1.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/portal/AnswerProfilingHandler$$anon$1.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/portal/CheckRecoveryHandler$.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/portal/EnterPortalHandler$$anon$1.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/portal/EnterPortalHandler$.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/portal/FinishHandler$$anon$1.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/portal/MarkVideoWatchedHandler$$anon$2.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/portal/OpenOffer$.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/portal/ProvideNextAdvertiserSurveyHandler$$anon$1.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/portal/ProvideNextIdentificationSurveyHandler$$anon$1.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/portal/ProvideNextVideoHandler$$anon$1.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/portal/RedeemRecoveryHandler$$anon$1.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/portal/RequestRecoveryHandler$$anon$1.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/portal/StartHandler$.class\\E"
+  }, {
+    "pattern":"\\Qwhitelabel/captal/core/application/commands/portal/StartPlaybackHandler$$anon$1.class\\E"
+  }, {
+    "pattern":"java.base:\\Qjdk/internal/icu/impl/data/icudt72b/nfc.nrm\\E"
+  }, {
+    "pattern":"java.base:\\Qjdk/internal/icu/impl/data/icudt72b/uprops.icu\\E"
+  }, {
+    "pattern":"java.base:\\Qsun/net/idn/uidna.spp\\E"
+  }, {
+    "pattern":"java.base:\\Qsun/net/www/content-types.properties\\E"
+  }]},
+  "bundles":[]
+}

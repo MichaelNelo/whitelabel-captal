@@ -13,7 +13,7 @@ object `package` extends BaseModule with Released:
 
   def dockerfile: T[PathRef] = Task.Source(moduleDir / os.up / "docker" / "api.Dockerfile")
 
-  override def versionFiles: T[Seq[PathRef]] = Task(Seq(dockerfile()))
+  override def versionFiles: T[Seq[PathRef]] = Task(Seq(dockerfile(), native.dockerfile()))
 
   /** Empty: the launcher prefix is refused above 65 535 ZIP entries, which the asset store's AWS
     * SDK in `platform` takes the assembly past, and the image runs `java -jar`.
@@ -160,4 +160,107 @@ object `package` extends BaseModule with Released:
     */
   def imagePush(registry: String, repository: String, tag: String = "latest") = Task.Command:
     pushImage(image(tag)(), s"$registry/$repository:$tag")
+
+  /** The API as a GraalVM native image, the one a release deploys (`ci.run`): no JVM, so nothing to
+    * load or compile as it serves, which on a quarter of a vCPU is the difference between a request
+    * in milliseconds and one in seconds. Apart from the JVM build: nothing here is on `api`'s
+    * classpath, tests or assembly, and `image` above, which the local suites and `mcp.dev` deploy,
+    * stays the JVM's, so that they do not wait for this build.
+    */
+  object native extends Module with mill.javalib.NativeImageModule:
+    // GraalVM Community for JDK 21, the JDK the jar is built for. 21.0.2 is the last Community build
+    // of the 21 line, and the one Mill's JVM index carries.
+    def jvmId = "graalvm-community:21.0.2"
+    def runClasspath = Task(build.api.runClasspath() :+ reachability())
+    def finalMainClass = Task("whitelabel.captal.api.Main")
+
+    /** The reachability configuration: what the GraalVM agent recorded of reflection, resources and
+      * proxies while the API ran (see "Native image" in `docs/build.adoc`), to be recorded again
+      * when code or a dependency starts reflecting on something new.
+      */
+    def configuration = Task.Source(build.api.moduleDir / "native-image")
+
+    /** [[configuration]] as a classpath entry, under `META-INF/native-image/`, where the builder
+      * reads every jar's own. Named on the command line instead, the image would depend on the
+      * option, whose text no edit to the files changes, and an edit would rebuild nothing.
+      */
+    def reachability = Task:
+      os.copy(
+        configuration().path,
+        Task.dest / "META-INF" / "native-image" / "whitelabel.captal" / "api",
+        createFolders = true)
+      PathRef(Task.dest)
+
+    // Not Mill's default, which looks the dependencies up in oracle/graalvm-reachability-metadata
+    // and needs a JavaModule: the jars carry their own metadata, and the agent recorded the rest.
+    // The linker needs a static libz, which devenv provides (`zlib.static`) in no default library
+    // path: `NATIVE_IMAGE_LIBRARY_PATH` names its directory.
+    def nativeImageOptions = Task:
+      val libraries = Task.env.get("NATIVE_IMAGE_LIBRARY_PATH").toSeq
+      libraries.map(dir => s"-H:NativeLinkerOption=-L$dir") ++ Seq(
+        // The builder's heap, capped: the machine runs other containers.
+        "-J-Xmx6g",
+        // Fails the build rather than falling back to a JVM launcher inside the executable.
+        "--no-fallback",
+        // The build machine is not the one that runs the image (Fargate): no instructions beyond the
+        // baseline x86-64.
+        "-march=compatibility",
+        // Netty's static state belongs to the process: its macOS and BSD transport cannot load on
+        // Linux at all, its epoll library is extracted when the process starts, and a Netty class
+        // that the builder initialises pulls in the logger. Logback and SLF4J read `logback.xml`
+        // and the environment as the process starts, not as the image is built.
+        "--initialize-at-run-time=io.netty,ch.qos.logback,org.slf4j",
+        "-H:+ReportExceptionStackTraces"
+      )
+
+    def dockerfile: T[PathRef] = Task.Source(
+      build.api.moduleDir / os.up / "docker" / "api-native.Dockerfile")
+
+    /** The migrations' scripts, which the image migrates from: a native image has no classpath for
+      * Flyway to list (see `Migrate.Source`).
+      */
+    def migrations: T[PathRef] = Task.Source(
+      build.platform.moduleDir / "resources" / "db" / "migration")
+
+    /** Builds `captal-api:<tag>` from the executable and the migrations' scripts. Usage:
+      * `mill api.native.image` or `mill api.native.image --tag v1.2.3`
+      */
+    def image(tag: String = "latest", devEndpoints: Boolean = false) = Task.Command:
+      val context = Task.dest / "context"
+      os.remove.all(context)
+      os.makeDir.all(context / "db" / "migration")
+      os.copy.over(nativeImage().path, context / "api")
+      // Linked by Nix's toolchain, the executable names Nix's dynamic loader and library paths,
+      // which the image does not have: its copy names the standard loader, and the system's
+      // libraries are found where they always are.
+      os.proc(
+        "patchelf",
+        "--set-interpreter",
+        "/lib64/ld-linux-x86-64.so.2",
+        "--remove-rpath",
+        context / "api")
+        .call(stderr = os.Pipe)
+      os.list(migrations().path)
+        .filter(_.ext == "sql")
+        .foreach(script => os.copy(script, context / "db" / "migration" / script.last))
+      os.copy.over(dockerfile().path, context / "Dockerfile")
+
+      val name = s"captal-api:$tag"
+      val built = os
+        // Enables `/api/dev/reset-phase`, which the Dockerfile disables by default. Never for a
+        // guest-facing image.
+        .proc(
+          "docker",
+          "build",
+          "--build-arg",
+          s"SERVER_DEV_ENDPOINTS=$devEndpoints",
+          "-t",
+          name,
+          ".")
+        .call(cwd = context, check = false, stdout = os.Inherit, stderr = os.Inherit)
+      if built.exitCode != 0 then
+        sys.error("[image] docker build failed")
+      println(s"[image] built $name, native")
+      name
+  end native
 end `package`
