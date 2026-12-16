@@ -216,35 +216,24 @@ object `package` extends BaseModule with Released:
     def dockerfile: T[PathRef] = Task.Source(
       build.api.moduleDir / os.up / "docker" / "api-native.Dockerfile")
 
-    /** The migrations' scripts, which the image migrates from: a native image has no classpath for
-      * Flyway to list (see `Migrate.Source`).
+    /** The migrations' scripts, which the image copies and migrates from: a native image has no
+      * classpath for Flyway to list (see `Migrate.Source`).
       */
     def migrations: T[PathRef] = Task.Source(
       build.platform.moduleDir / "resources" / "db" / "migration")
 
-    /** Builds `captal-api:<tag>` from the executable and the migrations' scripts. Usage:
+    /** What the image's build stage enters before compiling: the development shell. */
+    def shell: T[Seq[PathRef]] = Task.Sources(
+      build.api.moduleDir / os.up / "devenv.nix",
+      build.api.moduleDir / os.up / "devenv.yaml",
+      build.api.moduleDir / os.up / "devenv.lock")
+
+    /** Builds `captal-api:<tag>`, compiling the executable inside the image's build with the
+      * repository as its context (`docker/api-native.Dockerfile`): nothing is compiled here. Usage:
       * `mill api.native.image` or `mill api.native.image --tag v1.2.3`
       */
     def image(tag: String = "latest", devEndpoints: Boolean = false) = Task.Command:
-      val context = Task.dest / "context"
-      os.remove.all(context)
-      os.makeDir.all(context / "db" / "migration")
-      os.copy.over(nativeImage().path, context / "api")
-      // Linked by Nix's toolchain, the executable names Nix's dynamic loader and library paths,
-      // which the image does not have: its copy names the standard loader, and the system's
-      // libraries are found where they always are.
-      os.proc(
-        "patchelf",
-        "--set-interpreter",
-        "/lib64/ld-linux-x86-64.so.2",
-        "--remove-rpath",
-        context / "api")
-        .call(stderr = os.Pipe)
-      os.list(migrations().path)
-        .filter(_.ext == "sql")
-        .foreach(script => os.copy(script, context / "db" / "migration" / script.last))
-      os.copy.over(dockerfile().path, context / "Dockerfile")
-
+      val workspace = mill.api.BuildCtx.workspaceRoot
       val name = s"captal-api:$tag"
       val built = os
         // Enables `/api/dev/reset-phase`, which the Dockerfile disables by default. Never for a
@@ -252,12 +241,14 @@ object `package` extends BaseModule with Released:
         .proc(
           "docker",
           "build",
+          "-f",
+          dockerfile().path,
           "--build-arg",
           s"SERVER_DEV_ENDPOINTS=$devEndpoints",
           "-t",
           name,
-          ".")
-        .call(cwd = context, check = false, stdout = os.Inherit, stderr = os.Inherit)
+          workspace)
+        .call(cwd = workspace, check = false, stdout = os.Inherit, stderr = os.Inherit)
       if built.exitCode != 0 then
         sys.error("[image] docker build failed")
       println(s"[image] built $name, native")

@@ -1,29 +1,26 @@
-# Git
+# The repository is the build context of `docker/api-native.Dockerfile`, which compiles the API in
+# it; the other images build from a context their Mill task stages. Left out: what the build
+# regenerates, what it caches on its own, and what must not reach an image.
+
+# Version control and editors
 .git
-.gitignore
+.bsp/
+.metals/
+.idea/
+.vscode/
+.nvim.lua
+.claude/
 
-# Keep .mill-version (needed for build)
-!.mill-version
-
-# IDE
-.idea
-.vscode
-.metals
-.bsp
-
-# Build artifacts (will be regenerated)
+# Build output and caches: Mill's output is a cache of the image's build instead
 out/
+.devenv/
+.direnv/
+node_modules/
+**/node_modules/
+**/.terraform/
+*.tfstate
+*.tfstate.backup
 
-# Local files
-*.db
+# Secrets and personal settings
+.env
 .envrc
-.claude
-
-# Documentation
-*.md
-docs/
-
-# Screenshots and images
-*.png
-*.jpg
-*.jpeg
