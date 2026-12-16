@@ -92,15 +92,21 @@ object ci extends Module:
       build.mcp.releaseVersion(),
       build.cdc.releaseVersion(),
       build.client.releaseVersion())
-    // A release to LocalStack tags by what went into each image as well: see `ImageTags.local`.
-    val local = localTags()
+    // A release to LocalStack tags by what went into each image as well: see `ImageTags.local`. The
+    // API's image is the native one here, so its tag hashes what went into that.
+    val local = localTags().copy(api =
+      ImageTags.local(
+        build.api.releaseVersion().version,
+        build.api.native.nativeImage(),
+        build.api.native.migrations(),
+        build.api.native.dockerfile()))
     val tags =
       if target.local then
         local
       else
         ImageTags(api = versions(0).version, mcp = versions(1).version, cdc = versions(2).version)
     val clientVersion = versions(3).version
-    images()()
+    releaseImages()()
     val bundle = build.client.bundle().path
 
     versions.foreach: release =>
@@ -142,6 +148,17 @@ object ci extends Module:
   def images() = Task.Command:
     rqlite.image()()
     build.api.image()()
+    build.mcp.image()()
+    build.cdc.image()()
+    ()
+
+  /** The images [[run]] releases: [[images]], but the API as a native image (`api.native.image`),
+    * which only a release waits for. A release to LocalStack builds it as well, so that it is the
+    * release production gets.
+    */
+  def releaseImages() = Task.Command:
+    rqlite.image()()
+    build.api.native.image()()
     build.mcp.image()()
     build.cdc.image()()
     ()
