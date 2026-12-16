@@ -827,8 +827,9 @@ before and had rotted twice over by naming a deleted `provision/` directory and 
 script absent from the repository, invisible because nothing built these images in CI. `api.image`
 and `mcp.image` (Mill tasks) stage the already-assembled jar beside the Dockerfile so the build
 context is two files, not the whole repository. The API a release deploys is built from
-`docker/api-native.Dockerfile` instead: `FROM ubuntu:24.04`, no JRE, the native executable
-`api.native.image` stages, and the migrations' scripts it migrates from (see
+`docker/api-native.Dockerfile` instead, which compiles in its own first stage — the native
+executable, with the repository as its context, in the repository's devenv — and ends on
+`ubuntu:24.04` with no JRE: the executable and the migrations' scripts it migrates from (see
 xref:build.adoc#native-image[Build]). Each image's `CMD` runs its server alone, and the
 server migrates before it serves: the API runs `Migrate`, the backoffice `McpMigrate`, both the one
 set in `db/migration` with its one history table. A failed migration ends the process, so the container stops rather than

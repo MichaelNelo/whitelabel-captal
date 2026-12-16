@@ -137,9 +137,9 @@ Every module compiles with Scala 3.10.0 (`ScalaVersion`, `Modules.scala`).
 
 `mill api.image [--tag T] [--devEndpoints]`:: Builds `captal-api:<tag>` from the `api` jar. `--devEndpoints` enables `/api/dev/reset-phase`, which is off by default and must not reach an image that serves guests.
 
-`mill api.native.nativeImage`:: Builds the API as a GraalVM native image, an executable with no JVM (see <<native-image>>).
+`mill api.native.nativeImage`:: Builds the API as a GraalVM native image, an executable with no JVM (see <<native-image>>). What the native image's Dockerfile runs; run here, inside devenv's shell.
 
-`mill api.native.image [--tag T] [--devEndpoints]`:: Builds `captal-api:<tag>` from that executable and the migrations' scripts, with `docker/api-native.Dockerfile`: the image a release deploys.
+`mill api.native.image [--tag T] [--devEndpoints]`:: Builds `captal-api:<tag>` with `docker/api-native.Dockerfile`, which compiles the executable itself, in the repository's devenv, with the repository as its context: the image a release deploys.
 
 `mill mcp.image [--tag T]`:: Builds `captal-mcp:<tag>` from the `mcp` jar.
 
@@ -196,11 +196,20 @@ code compiles as it serves, which on a location's quarter of a vCPU is what kept
 requests at seconds. The local suites and `mcp.dev` deploy the JVM image (`api.image`), so that they
 do not wait for this build; a release to LocalStack builds the native one, as production gets it.
 
-* **The build.** `mill api.native.nativeImage`, about two minutes, with the builder's heap capped at
-  6 GB (it peaks near 7 GB of memory). The linker needs a static libz, which devenv provides
-  (`zlib.static`) and names in `NATIVE_IMAGE_LIBRARY_PATH`. The executable links glibc dynamically and
-  asks for 2.34 at most, which is why its image is Ubuntu 24.04.
-* **The image.** `docker/api-native.Dockerfile`: the executable, and the migrations' scripts in
+* **The build, inside the image's.** `docker/api-native.Dockerfile` compiles the executable in its
+  first stage: Ubuntu 24.04 with Nix (the official `nixos/nix` image's, copied) and devenv at the
+  repository's version, which builds the repository's own shell from `devenv.nix`, `devenv.yaml` and
+  `devenv.lock`, then runs `mill api.native.nativeImage` in it. Ubuntu rather than a Nix image
+  because Mill runs the JVMs it downloads, its own and GraalVM's, which are generic Linux binaries
+  that want the system's loader and libz, as on the machines this is developed on. The shell is a
+  layer of its own, rebuilt only when those three files change; Mill's dependencies, npm's and Mill's
+  output are build caches, so a build compiles what changed. The first build takes about ten minutes,
+  most of it the shell (Terraform, being unfree, builds from source); `native-image` itself about
+  two, peaking near 7 GB of the memory Docker has. The linker is Nix's, with a static libz the shell
+  provides (`zlib.static`, named in `NATIVE_IMAGE_LIBRARY_PATH`); it names Nix's dynamic loader, which
+  the stage rewrites to the standard one (`patchelf`). The executable links glibc dynamically and asks
+  for 2.34 at most, which is why the second stage is Ubuntu 24.04.
+* **The image**, the second stage: the executable, and the migrations' scripts in
   `/app/db/migration`, which `MIGRATIONS_DIR` names. A native image has no classpath for Flyway to
   list, so the API migrates from that directory, with the migrations that are classes given by
   instance (`Migrate.Source`, see xref:platform.adoc[Platform]). The JVM's options are the

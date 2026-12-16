@@ -583,11 +583,21 @@ with `git log --grep`; short hashes are from `9386a44..main` on `feat/mcp-backof
 
 == Build, deploy and infrastructure
 
-* **Single-stage Dockerfiles.** Mill builds the jar where Mill already lives; the image just
-  packages it, with a dedicated `*.image` task staging the Dockerfile beside the jar so the build
-  context is two files, not the whole repository. Rejected: the old multi-stage `api.Dockerfile`
-  that re-resolved the entire dependency tree inside the image build on every run (and had rotted
-  unnoticed — see `incidents.adoc`).
+* **Single-stage Dockerfiles for the JVM images.** Mill builds the jar where Mill already lives; the
+  image just packages it, with a dedicated `*.image` task staging the Dockerfile beside the jar so
+  the build context is two files, not the whole repository. Rejected: the old multi-stage
+  `api.Dockerfile` that re-resolved the entire dependency tree inside the image build on every run
+  (and had rotted unnoticed — see `incidents.adoc`).
+* **The native image compiles inside its own build, in the repository's devenv** (2026-12-16).
+  `docker/api-native.Dockerfile` builds devenv's shell and runs `mill api.native.nativeImage` in its
+  first stage, on Ubuntu with Nix, rather than packaging an executable built on the machine that
+  runs the release: the toolchain is then the shell's whatever that machine has. The old Dockerfile
+  rotted because nothing built it; this one is built by every release, so it would stop the release
+  the day it broke. The cost of the old one is paid down by caching — the shell is a layer of its
+  own, and Mill's dependencies and output are build caches. Rejected: packaging an executable built
+  on the host (it was, for a day: it needed the host's static libz and patchelf in place, and the
+  build's toolchain was whatever the host's was), and a GraalVM builder image fed the jar (a second
+  toolchain beside devenv's, to keep in step by hand).
 * **Migration and server start share one `CMD`.** A failed migration stops the container instead
   of starting a server against a schema it wasn't written for.
 * **The MCP server keeps its own history table (`db/migration-mcp`) apart from the API's.**
