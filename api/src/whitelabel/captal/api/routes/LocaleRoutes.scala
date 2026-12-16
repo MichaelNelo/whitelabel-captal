@@ -11,6 +11,7 @@ import whitelabel.captal.platform.Terms
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.services.LocaleService
 import whitelabel.captal.platform.session.{SessionContext, SessionService}
+import whitelabel.captal.platform.traces.Traces
 import zio.*
 import zio.http.codec.{HeaderCodec, PathCodec}
 import zio.http.endpoint.Endpoint
@@ -18,7 +19,7 @@ import zio.http.{Method, Routes, Status}
 
 object LocaleRoutes:
 
-  type FullEnv = SessionContext & SessionService & LocaleService & QuillSqlite
+  type FullEnv = SessionContext & SessionService & LocaleService & QuillSqlite & Traces
 
   val layer: ZLayer[SessionCookieConfig & ApiBase, Nothing, LocaleRoutes] = ZLayer.fromFunction(
     LocaleRoutes(_, _))

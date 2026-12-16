@@ -9,6 +9,7 @@ import whitelabel.captal.core.application.{Flow, Phase}
 import whitelabel.captal.messages.{ApiError, StatusResponse}
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.session.{SessionContext, SessionService}
+import whitelabel.captal.platform.traces.Traces
 import zio.*
 import zio.http.codec.HeaderCodec
 import zio.http.endpoint.Endpoint
@@ -18,7 +19,7 @@ object FinishRoutes:
 
   type FinishFlowType = Flow.Aux[Task, FinishCommand, Unit]
 
-  type FullEnv = SessionContext & SessionService & QuillSqlite & FinishFlowType
+  type FullEnv = SessionContext & SessionService & QuillSqlite & Traces & FinishFlowType
 
   val layer: ZLayer[SessionCookieConfig & ApiBase, Nothing, FinishRoutes] = ZLayer.fromFunction(
     FinishRoutes(_, _))

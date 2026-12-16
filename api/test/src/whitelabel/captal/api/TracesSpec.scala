@@ -4,17 +4,19 @@ import java.time.Instant
 
 import scala.jdk.CollectionConverters.*
 
+import cats.data.NonEmptyChain
 import io.opentelemetry.api.common.Attributes
-import io.opentelemetry.api.trace.SpanKind
+import io.opentelemetry.api.trace.{SpanKind, StatusCode}
 import io.opentelemetry.sdk.OpenTelemetrySdk
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
 import io.opentelemetry.sdk.trace.SdkTracerProvider
 import io.opentelemetry.sdk.trace.`export`.SimpleSpanProcessor
+import whitelabel.captal.api.wire.given zio.schema.Schema[whitelabel.captal.messages.ApiError]
 import whitelabel.captal.core.Op as CoreOp
 import whitelabel.captal.core.annotations.Sensitivity
 import whitelabel.captal.core.application.commands.portal.*
 import whitelabel.captal.core.application.commands.{Handler, Op, management}
-import whitelabel.captal.core.application.{Event, EventHandler, Phase}
+import whitelabel.captal.core.application.{Error, Event, EventHandler, Phase}
 import whitelabel.captal.core.device.Mac
 import whitelabel.captal.core.location.{ControllerId, Secret, Slug}
 import whitelabel.captal.core.recovery.ErrorId
@@ -22,6 +24,7 @@ import whitelabel.captal.core.session.Event as SessionEvent
 import whitelabel.captal.core.survey.question.AnswerValue
 import whitelabel.captal.core.user
 import whitelabel.captal.core.user.Event as UserEvent
+import whitelabel.captal.messages.ApiError
 import whitelabel.captal.platform.traces.traceSchemas.given
 import whitelabel.captal.platform.traces.{Pseudonyms, SpanPayload, Traces}
 import whitelabel.captal.telemetry.{Telemetry, Tracing}
@@ -261,5 +264,52 @@ object TracesSpec extends ZIOSpecDefault:
           traces(require, nothing).execute(management.RequireFingerprintCommand(slug, true, now)))
           .map: spans =>
             assertTrue(spans.exists(_.getName == "RequireFingerprint @ plaza"))
+      ,
+      test(
+        "a refused command fails its span and every one the refusal goes through, a guest's email in it as a pseudonym"):
+        val email = "Guest@Example.com"
+        val refuse: Handler.Aux[Task, FinishCommand, Unit] =
+          new Handler[Task, FinishCommand]:
+            type Result = Unit
+            def handle(command: FinishCommand): Task[Op[Unit]] = ZIO.succeed(
+              CoreOp.fail[Event, Error, Unit](
+                Error.User(NonEmptyChain.one(user.Error.InvalidEmailFormat(email)))))
+        val nothing = EventHandler.cases[Task, Event](PartialFunction.empty)
+        traced(traces => traces(refuse, nothing).execute(FinishCommand(now)).ignore).map: spans =>
+          val shown = pseudonyms.of(Sensitivity.Email, email)
+          assertTrue(
+            spans.map(_.getName).toSet == Set("Finish", "flow Finish", "command Finish"),
+            spans.forall(_.getStatus.getStatusCode == StatusCode.ERROR),
+            spans.forall(_.getStatus.getDescription == s"email=$shown"),
+            spans.forall(span =>
+              asMap(span.getAttributes).get("error.type").contains("User.InvalidEmailFormat")),
+            spans.forall(span =>
+              asMap(span.getAttributes).get("error.payload.email").contains(shown)),
+            // A refusal is not an exception: none of them records one.
+            spans.forall(_.getEvents.isEmpty)
+          )
+      ,
+      test(
+        "the error a route answers is on the request's span: a refusal leaves it unset, a defect fails it"):
+        val email = "Guest@Example.com"
+        tracedWith((tracing, traces) =>
+          tracing.continuing(Map.empty, "POST /plaza/api/survey/email", SpanKind.SERVER)(
+            traces.refused(ApiError.InvalidEmailFormat(email)) *> tracing.answered(400)) *>
+            tracing.continuing(Map.empty, "POST /plaza/api/finish", SpanKind.SERVER)(
+              traces.failed(ApiError.InternalError("boom", Some("e1")), Some("boom")) *>
+                tracing.answered(400))).map: spans =>
+          val byName = spans.map(span => span.getName -> span).toMap
+          val refused = byName("POST /plaza/api/survey/email")
+          val failed = byName("POST /plaza/api/finish")
+          assertTrue(
+            refused.getStatus.getStatusCode == StatusCode.UNSET,
+            asMap(refused.getAttributes)("error.type") == "InvalidEmailFormat",
+            asMap(refused.getAttributes)("error.payload.value") ==
+              pseudonyms.of(Sensitivity.Email, email),
+            failed.getStatus.getStatusCode == StatusCode.ERROR,
+            failed.getStatus.getDescription == "boom",
+            asMap(failed.getAttributes)("error.type") == "InternalError",
+            asMap(failed.getAttributes)("error.payload.errorId") == "e1"
+          )
     )
 end TracesSpec

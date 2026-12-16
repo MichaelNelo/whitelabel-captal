@@ -31,7 +31,8 @@ private[api] object HttpApp:
   val codecConfig: CodecConfig = CodecConfig(ignoreEmptyCollections = false)
 
   /** Every request in a server span named by its method and path, continuing the trace a W3C
-    * `traceparent` header carries, or starting one. Outside the logging, so its lines fall inside.
+    * `traceparent` header carries, or starting one, and ending with the status it answered
+    * ([[Tracing.answered]]). Outside the logging, so its lines fall inside.
     */
   private val tracingMiddleware: Middleware[Tracing] =
     new Middleware[Tracing]:
@@ -51,11 +52,7 @@ private[api] object HttpApp:
                 headers,
                 s"${request.method} ${request.url.path}",
                 SpanKind.SERVER)(
-                handler
-                  .runZIO(request)
-                  .tap: response =>
-                    ZIO.serviceWithZIO[Tracing](
-                      _.setAttribute("http.response.status_code", response.status.code.toLong)))
+                handler.runZIO(request).tap(response => Telemetry.answered(response.status.code)))
 
   private def loggingMiddleware[R]: Middleware[R] =
     new Middleware[R]:

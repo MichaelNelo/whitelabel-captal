@@ -1,9 +1,11 @@
 package whitelabel.captal.api
 
 import io.circe.Decoder
+import whitelabel.captal.api.wire.given
 import whitelabel.captal.messages.ApiError
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.session.SessionContext
+import whitelabel.captal.platform.traces.Traces
 import zio.*
 import zio.http.Route
 import zio.http.endpoint.{AuthType, Endpoint}
@@ -43,10 +45,24 @@ object WireCheck:
         ApiErrors.failWith(UnreadableResponse(value.getClass.getSimpleName, e.getMessage))
 
   extension [P, I, O, Auth <: AuthType](endpoint: Endpoint[P, I, ApiError, O, Auth])
-    /** `implement`, with the answer checked [[readable]] before it is sent. */
+    /** `implement`, with the answer checked [[readable]] before it is sent, and the error it
+      * answers with, if any, on the request's span ([[traced]]).
+      */
     def implementReadable[Env](f: I => ZIO[Env, ApiError, O])(using
         Schema[O],
         Decoder[O],
-        Trace): Route[Env & QuillSqlite & SessionContext, Nothing] = endpoint.implement(input =>
-      f(input).flatMap(readable(_)))
+        Trace): Route[Env & QuillSqlite & SessionContext & Traces, Nothing] = endpoint.implement(
+      input => f(input).flatMap(readable(_)).tapError(traced))
+
+  /** `error` on the request's span: a defect of ours, or access that could not be granted, fails
+    * it; anything else is a refusal, which leaves its status unset, as a client error's is.
+    */
+  private def traced(error: ApiError): URIO[Traces, Unit] = ZIO.serviceWithZIO[Traces]: traces =>
+    error match
+      case ApiError.InternalError(message, _) =>
+        traces.failed(error, Some(message))
+      case ApiError.Unrecoverable(_) =>
+        traces.failed(error)
+      case _ =>
+        traces.refused(error)
 end WireCheck

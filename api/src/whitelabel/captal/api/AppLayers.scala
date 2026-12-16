@@ -50,7 +50,7 @@ private[api] object AppLayers:
       AdvertiserSurveyRoutes.AnswerAdvertiserFlowType & FinishRoutes.FinishFlowType &
       RecoveryRoutes & RecoveryRoutes.RequestRecoveryFlowType &
       RecoveryRoutes.CheckRecoveryFlowType & RecoveryRoutes.RedeemRecoveryFlowType & RecoveryFeed &
-      TermsRoutes & TermsRoutes.StartFlowType & TermsRoutes.AcceptTermsFlowType & Tracing
+      TermsRoutes & TermsRoutes.StartFlowType & TermsRoutes.AcceptTermsFlowType & Tracing & Traces
 
   /** The location's bundle manifest, read over HTTP when `BUNDLE_MANIFEST_URL` names it. */
   private val bundleManifestLayer: ZLayer[ServerSettings, Nothing, BundleManifest] = ZLayer.fromZIO:

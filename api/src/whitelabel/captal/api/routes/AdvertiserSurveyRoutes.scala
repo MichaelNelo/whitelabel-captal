@@ -9,6 +9,7 @@ import whitelabel.captal.core.application.{Flow, NextStep, Phase}
 import whitelabel.captal.messages.{AdvertiserSurveyResponse, AnswerRequest, ApiError}
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.session.{SessionContext, SessionService}
+import whitelabel.captal.platform.traces.Traces
 import zio.*
 import zio.http.codec.HeaderCodec
 import zio.http.endpoint.Endpoint
@@ -23,7 +24,7 @@ object AdvertiserSurveyRoutes:
   type AnswerAdvertiserFlowType = Flow.Aux[Task, AnswerAdvertiserCommand, NextStep]
 
   type FullEnv =
-    SessionContext & SessionService & QuillSqlite & NextAdvertiserSurveyFlowType &
+    SessionContext & SessionService & QuillSqlite & Traces & NextAdvertiserSurveyFlowType &
       AnswerAdvertiserFlowType
 
   val layer: ZLayer[SessionCookieConfig & ApiBase, Nothing, AdvertiserSurveyRoutes] = ZLayer

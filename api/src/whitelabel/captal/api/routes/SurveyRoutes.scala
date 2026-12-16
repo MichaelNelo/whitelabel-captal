@@ -12,6 +12,7 @@ import whitelabel.captal.core.user
 import whitelabel.captal.messages.{AnswerRequest, ApiError, StatusResponse, SurveyResponse}
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.session.{SessionContext, SessionService}
+import whitelabel.captal.platform.traces.Traces
 import zio.*
 import zio.http.codec.HeaderCodec
 import zio.http.endpoint.Endpoint
@@ -29,8 +30,8 @@ object SurveyRoutes:
   type EnterPortalFlowType = Flow.Aux[Task, EnterPortalCommand, Entered]
 
   type FullEnv =
-    SessionContext & SessionService & QuillSqlite & AnswerEmailFlowType & AnswerProfilingFlowType &
-      AnswerLocationFlowType & NextSurveyFlowType & EnterPortalFlowType
+    SessionContext & SessionService & QuillSqlite & Traces & AnswerEmailFlowType &
+      AnswerProfilingFlowType & AnswerLocationFlowType & NextSurveyFlowType & EnterPortalFlowType
 
   val layer: ZLayer[
     SessionCookieConfig & ApiBase & CurrentLocation & UserCookieConfig,

@@ -11,6 +11,7 @@ import whitelabel.captal.messages.{ApiError, TermsResponse}
 import whitelabel.captal.platform.Terms
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.session.{SessionContext, SessionService}
+import whitelabel.captal.platform.traces.Traces
 import zio.*
 import zio.http.codec.HeaderCodec
 import zio.http.endpoint.Endpoint
@@ -19,7 +20,8 @@ import zio.http.{Method, Routes, Status}
 object TermsRoutes:
   type StartFlowType = Flow.Aux[Task, StartCommand, NextStep]
   type AcceptTermsFlowType = Flow.Aux[Task, AcceptTermsCommand, NextStep]
-  type FullEnv = SessionContext & SessionService & QuillSqlite & StartFlowType & AcceptTermsFlowType
+  type FullEnv =
+    SessionContext & SessionService & QuillSqlite & Traces & StartFlowType & AcceptTermsFlowType
 
   val layer: ZLayer[SessionCookieConfig & ApiBase, Nothing, TermsRoutes] = ZLayer.fromFunction(
     TermsRoutes(_, _))

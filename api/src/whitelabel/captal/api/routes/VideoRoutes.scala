@@ -18,6 +18,7 @@ import whitelabel.captal.messages.{
 }
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.session.{SessionContext, SessionService}
+import whitelabel.captal.platform.traces.Traces
 import zio.*
 import zio.http.codec.HeaderCodec
 import zio.http.endpoint.Endpoint
@@ -31,8 +32,8 @@ object VideoRoutes:
   type EndPlaybackFlowType = Flow.Aux[Task, EndPlaybackCommand, Unit]
 
   type FullEnv =
-    SessionContext & SessionService & QuillSqlite & NextVideoFlowType & MarkVideoWatchedFlowType &
-      StartPlaybackFlowType & EndPlaybackFlowType
+    SessionContext & SessionService & QuillSqlite & Traces & NextVideoFlowType &
+      MarkVideoWatchedFlowType & StartPlaybackFlowType & EndPlaybackFlowType
 
   val layer: ZLayer[SessionCookieConfig & ApiBase, Nothing, VideoRoutes] = ZLayer.fromFunction(
     VideoRoutes(_, _))

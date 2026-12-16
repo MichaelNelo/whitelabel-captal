@@ -41,7 +41,9 @@ object wire:
   given Schema[Phase] = Schema[String].transform(Phase.fromDbString, Phase.toDbString)
 
   /** Derived, unlike `Phase`: both sides of `ApiError` are derived, so the variant name goes in an
-    * object. `WireContractSuite` holds the two sides together.
+    * object. `WireContractSuite` holds the two sides together. A trace reads the error a route
+    * answers with through it too (`WireCheck`), so the fields `ApiError` marks `@sensitive` — a
+    * guest's email, a session — show there as pseudonyms.
     */
   given Schema[ApiError] = DeriveSchema.gen[ApiError]
 

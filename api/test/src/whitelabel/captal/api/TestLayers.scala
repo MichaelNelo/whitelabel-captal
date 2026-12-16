@@ -259,7 +259,7 @@ object TestLayers:
       RecoveryRoutes.RequestRecoveryFlowType & RecoveryRoutes.CheckRecoveryFlowType &
       RecoveryRoutes.RedeemRecoveryFlowType & RecoveryFeed & TestUnifiClient & TestUnifiSwitch &
       JobQueue & JobRunner.ExpireFlow & JobRunner & TermsRoutes & TermsRoutes.StartFlowType &
-      TermsRoutes.AcceptTermsFlowType
+      TermsRoutes.AcceptTermsFlowType & Traces
 
   /** The bundle the suite's location serves, so a report can be found consistent with it or not. */
   val TestBundle: Manifest = Manifest(

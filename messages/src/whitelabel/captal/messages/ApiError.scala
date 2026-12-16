@@ -2,6 +2,7 @@ package whitelabel.captal.messages
 
 import cats.data.NonEmptyChain
 import io.circe.{Decoder, Encoder}
+import whitelabel.captal.core.annotations.{Sensitivity, sensitive}
 import whitelabel.captal.core.application.{Error as AppError, RedirectField}
 import whitelabel.captal.core.{recovery, survey, user, video}
 
@@ -17,7 +18,9 @@ enum ApiError:
   // Application errors
   case NoSurveyAssigned
   case UserNotIdentified
-  case InvalidEmailFormat(value: String)
+  case InvalidEmailFormat(
+      @sensitive(Sensitivity.Email)
+      value: String)
 
   /** The device has not accepted the terms of service in force. */
   case TermsNotAccepted
@@ -46,7 +49,9 @@ enum ApiError:
 
   // User errors
   case EmailAlreadyRegistered(userId: String)
-  case UserSessionExpired(sessionId: String)
+  case UserSessionExpired(
+      @sensitive(Sensitivity.Session)
+      sessionId: String)
   case NoPendingQuestions(userId: String)
   case QuestionNotPending(userId: String, questionId: String)
 

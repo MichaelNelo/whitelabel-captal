@@ -27,6 +27,7 @@ import whitelabel.captal.messages.{
 }
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.platform.session.{SessionContext, SessionService}
+import whitelabel.captal.platform.traces.Traces
 import zio.*
 import zio.http.codec.{HeaderCodec, PathCodec}
 import zio.http.endpoint.Endpoint
@@ -42,7 +43,7 @@ object RecoveryRoutes:
   type StreamEnv = SessionContext & QuillSqlite & CheckRecoveryFlowType & RecoveryFeed
 
   type FullEnv =
-    SessionContext & SessionService & QuillSqlite & RequestRecoveryFlowType &
+    SessionContext & SessionService & QuillSqlite & Traces & RequestRecoveryFlowType &
       CheckRecoveryFlowType & RedeemRecoveryFlowType & RecoveryFeed
 
   /** How often a waiting page hears something while nothing changes, so nothing between it and this
