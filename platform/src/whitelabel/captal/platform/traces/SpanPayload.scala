@@ -42,7 +42,8 @@ object SpanPayload:
         other.toString
 
   /** An event's name and its fields under `prefix`: the cases it is of, through every case that
-    * only wraps another enum — `Session.SessionStarted` — and the fields of the last.
+    * only wraps another enum, or a value shown as one — `Session.SessionStarted` — and the fields
+    * of the last.
     */
   def event[A](
       prefix: String,
@@ -67,6 +68,12 @@ object SpanPayload:
                   val builder = Attributes.builder()
                   write(builder, prefix, matched.schema, inner, pseudonyms)
                   ((path :+ matched.id).mkString("."), builder.build())
+        case transform: Schema.Transform[a, b, i] if isEnum(transform.schema) =>
+          transform.g(value.asInstanceOf[b]) match
+            case Right(underlying) =>
+              descend(transform.schema, underlying, path)
+            case Left(_) =>
+              (path.mkString("."), Attributes.empty())
         case _ =>
           val builder = Attributes.builder()
           write(builder, prefix, schema, value, pseudonyms)
@@ -77,10 +84,14 @@ object SpanPayload:
   private def caseOf[Z](enumeration: Schema.Enum[Z], value: Any): Option[Schema.Case[Z, ?]] =
     enumeration.cases.find(_.deconstructOption(value.asInstanceOf[Z]).isDefined)
 
+  /** Whether `schema` is an enum's, or shows its values as one's. */
+  @tailrec
   private def isEnum(schema: Schema[?]): Boolean =
     unwrapped(schema) match
       case _: Schema.Enum[?] =>
         true
+      case transform: Schema.Transform[?, ?, ?] =>
+        isEnum(transform.schema)
       case _ =>
         false
 

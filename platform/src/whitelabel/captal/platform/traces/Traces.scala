@@ -1,8 +1,13 @@
 package whitelabel.captal.platform.traces
 
+import scala.jdk.CollectionConverters.*
+
+import cats.data.NonEmptyChain
 import io.opentelemetry.api.common.{AttributeKey, Attributes}
+import whitelabel.captal.core.Op as CoreOp
 import whitelabel.captal.core.application.commands.{Handler, Op}
-import whitelabel.captal.core.application.{Event, EventHandler, Flow}
+import whitelabel.captal.core.application.{Error, Event, EventHandler, Flow}
+import whitelabel.captal.platform.traces.errorSchemas.errorSchema
 import whitelabel.captal.platform.eventhandlers.DbEventHandler
 import whitelabel.captal.platform.schema.QuillSqlite
 import whitelabel.captal.telemetry.{Telemetry, Tracing}
@@ -34,7 +39,10 @@ final class Traces(tracing: Tracing, pseudonyms: Pseudonyms, location: Option[St
       eventHandler: EventHandler[Task, Event]): Flow.Aux[Task, C, R] = flow(
     Flow(command(handler), eventHandler))
 
-  /** Every execution of `flow` in a span `flow <Command>`, in work named after it. */
+  /** Every execution of `flow` in a span `flow <Command>`, in work named after it: failed, when the
+    * command was refused, with the refusal ([[refusal]]), as is every span that failure goes on
+    * through.
+    */
   def flow[C, R](flow: Flow.Aux[Task, C, R])(using schema: Schema[C]): Flow.Aux[Task, C, R] =
     val name = Traces.commandName(schema)
     new Flow[Task, C]:
@@ -42,7 +50,14 @@ final class Traces(tracing: Tracing, pseudonyms: Pseudonyms, location: Option[St
       def execute(command: C): Task[R] =
         val where = slugOf(schema, command).orElse(location)
         tracing.naming(where.fold(name)(at => s"$name @ $at"))(
-          tracing.span(s"flow $name")(flow.execute(command)))
+          tracing.span(s"flow $name")(
+            flow
+              .execute(command)
+              .tapError:
+                case refused @ Flow.HandlerError(errors) =>
+                  tracing.failed(refusal(errors), Some(refused))
+                case _ =>
+                  ZIO.unit))
 
   /** The command's `slug`, as its trace shows it: the location a backoffice command is about. */
   private def slugOf[C](schema: Schema[C], command: C): Option[String] = Option(
@@ -50,7 +65,10 @@ final class Traces(tracing: Tracing, pseudonyms: Pseudonyms, location: Option[St
       .attributes("command", schema, command, pseudonyms)
       .get(AttributeKey.stringKey("command.slug")))
 
-  /** Every command `handler` decides in a span `command <Command>`, with the command's fields. */
+  /** Every command `handler` decides in a span `command <Command>`, with the command's fields, and
+    * failed with the refusal when the handler refused it ([[refusal]]): a refusal is a value the
+    * handler returns, which only the flow around it turns into a failure.
+    */
   def command[C, R](handler: Handler.Aux[Task, C, R])(using
       schema: Schema[C]): Handler.Aux[Task, C, R] =
     val typeName = SpanPayload.typeName(schema)
@@ -63,7 +81,40 @@ final class Traces(tracing: Tracing, pseudonyms: Pseudonyms, location: Option[St
           .put("command.type", typeName)
           .putAll(SpanPayload.attributes("command.payload", schema, command, pseudonyms))
           .build()
-        tracing.span(s"command $name", attributes = attributes)(handler.handle(command))
+        tracing.span(s"command $name", attributes = attributes)(
+          handler
+            .handle(command)
+            .tap(decided =>
+              CoreOp
+                .run(decided)
+                .left
+                .toOption
+                .fold(ZIO.unit)(errors => tracing.failed(refusal(errors)))))
+  end command
+
+  /** What a trace shows of a refusal: the cases of its first error, through the one that names the
+    * part of the domain that refused — `Video.StaleFile` — as `error.type`, and the error's fields
+    * under `error.payload`, a guest's as pseudonyms, which the description lists too.
+    */
+  private def refusal(errors: NonEmptyChain[Error]): Tracing.Failure = failure(errors.head)
+
+  /** The fiber's current span ended refusing with `error`, an answer rather than a failure — a
+    * route's 4xx: its cases as `error.type`, its fields under `error.payload`, as [[refusal]].
+    */
+  def refused[E](error: E)(using schema: Schema[E]): UIO[Unit] =
+    val shown = failure(error)
+    tracing.refused(shown.kind, shown.attributes)
+
+  /** The fiber's current span failed with `error`: a route's answer to a defect of ours. Shown as
+    * [[refused]] shows an error, with `description` saying what went wrong in place of its fields.
+    */
+  def failed[E](error: E, description: Option[String] = None)(using schema: Schema[E]): UIO[Unit] =
+    val shown = failure(error)
+    tracing.failed(description.fold(shown)(said => shown.copy(description = said)))
+
+  private def failure[E](error: E)(using schema: Schema[E]): Tracing.Failure =
+    val (kind, payload) = SpanPayload.event("error.payload", schema, error, pseudonyms)
+    Tracing.Failure(kind, Traces.described(payload), payload)
 
   /** `handler` in a span `events <name>` when it acts on one of the events, each of those on it. */
   def events[E: Schema](name: String)(handler: EventHandler[Task, E]): EventHandler[Task, E] =
@@ -111,7 +162,19 @@ object Traces:
     Telemetry.noop >>>
       ZLayer.fromFunction((tracing: Tracing) => Traces(tracing, Pseudonyms.withoutKey, None))
 
+  /** An error's fields as a description, `videoId=…, fileUrl=…`, read from its `error.payload`
+    * attributes, so with a guest's already as pseudonyms; empty for one with no fields.
+    */
+  private def described(payload: Attributes): String = payload
+    .asMap
+    .asScala
+    .toList
+    .map((key, value) => s"${key.getKey.stripPrefix("error.payload.")}=$value")
+    .sorted
+    .mkString(", ")
+
   /** `EnterPortalCommand` as `EnterPortal`: the span's verb already says it is a command. */
   private def commandName(schema: Schema[?]): String = SpanPayload
     .typeName(schema)
     .stripSuffix("Command")
+end Traces
