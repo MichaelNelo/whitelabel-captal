@@ -18,7 +18,7 @@ object `package` extends BaseModule:
     mvn"com.github.geirolz::fly4s:1.0.8",
     mvn"dev.zio::zio-interop-cats:23.1.0.3",
     // Must match the rqlite server: 9.x reports refused statements as zero rows, and only this driver decodes 10.6+ result codes.
-    mvn"io.rqlite:rqlite-jdbc:10.5.2.1",
+    mvn"io.rqlite:rqlite-jdbc:10.6.1.0",
     mvn"ch.qos.logback:logback-classic:1.5.6",
     mvn"io.circe::circe-yaml:0.16.0",
     // The asset store, which the backoffice's queries read. Synchronous clients only:

@@ -9,7 +9,7 @@
 # Bumping this means bumping `io.rqlite:rqlite-jdbc` with it. The driver in the application repo is
 # 9.1.2.1, which predates the release that made failed statements throw instead of being silently
 # ignored -- so against this server a statement the database refuses raises nothing here, while the
-# server has carried structured error codes since v10.6.0 that only driver 10.5.2.1 can read.
+# server has carried structured error codes since v10.6.0 that only driver 10.5.2.1 and later can read.
 FROM rqlite/rqlite:10.6.1
 
 COPY --chmod=755 rqlite-entrypoint.sh /usr/local/bin/entrypoint.sh
