@@ -15,7 +15,7 @@ object `package` extends BaseModule:
     mvn"dev.zio::zio-http:3.0.1",
     // Published under `dev.zio` from 4.9.0, which Scala 3.9 builds; its packages are still `io.getquill`.
     mvn"dev.zio::quill-jdbc-zio:4.9.0",
-    mvn"com.github.geirolz::fly4s:1.0.8",
+    mvn"org.flywaydb:flyway-core:10.17.2",
     mvn"dev.zio::zio-interop-cats:23.1.0.3",
     // Must match the rqlite server: 9.x reports refused statements as zero rows, and only this driver decodes 10.6+ result codes.
     mvn"io.rqlite:rqlite-jdbc:10.6.1.0",

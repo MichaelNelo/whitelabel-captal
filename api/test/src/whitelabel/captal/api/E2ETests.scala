@@ -37,6 +37,8 @@ object E2ETests extends ZIOSpecDefault:
       // prove nothing. It must stay in this spec rather than its own `ZIOSpecDefault` — see the
       // note on the suite.
       MigrationLockSuite.suite,
+      // Outside the block too: it migrates, from a directory of the scripts.
+      MigrationSourceSuite.suite,
       // Pure serialisation on both sides; needs none of the layers above.
       WireContractSuite.suite
     ) @@ TestAspect.sequential
