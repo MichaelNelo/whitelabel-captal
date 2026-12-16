@@ -12,9 +12,17 @@ import zio.*
   */
 object RqliteDataSource:
 
+  /** The driver, built here rather than found through `java.sql.DriverManager`, whose lookup (a
+    * `ServiceLoader` scan and a registry) is what a native image cannot follow. `L4Driver` still
+    * registers itself with the manager when its class loads, which nothing reads. The driver keeps
+    * its own cache of HTTP clients, keyed by target, so one instance serves every connection.
+    */
+  private val driver = new io.rqlite.jdbc.L4Driver()
+
   def create(url: String): DataSource =
     new DataSource:
-      def getConnection(): java.sql.Connection = java.sql.DriverManager.getConnection(url)
+      // The URL, query parameters included (`?timeout=…`), is the driver's to parse.
+      def getConnection(): java.sql.Connection = driver.connect(url, new java.util.Properties())
       def getConnection(u: String, p: String): java.sql.Connection = getConnection()
       def getLogWriter(): java.io.PrintWriter = null
       def setLogWriter(out: java.io.PrintWriter): Unit = ()
