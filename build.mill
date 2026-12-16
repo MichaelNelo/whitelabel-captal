@@ -93,13 +93,13 @@ object ci extends Module:
       build.cdc.releaseVersion(),
       build.client.releaseVersion())
     // A release to LocalStack tags by what went into each image as well: see `ImageTags.local`. The
-    // API's image is the native one here, so its tag hashes what went into that.
+    // API's image is the native one here, which its Dockerfile compiles from the classpath in the
+    // development shell, so its tag hashes those.
     val local = localTags().copy(api =
       ImageTags.local(
         build.api.releaseVersion().version,
-        build.api.native.nativeImage(),
-        build.api.native.migrations(),
-        build.api.native.dockerfile()))
+        (build.api.native.runClasspath() ++ build.api.native.shell() ++
+          Seq(build.api.native.migrations(), build.api.native.dockerfile()))*))
     val tags =
       if target.local then
         local
