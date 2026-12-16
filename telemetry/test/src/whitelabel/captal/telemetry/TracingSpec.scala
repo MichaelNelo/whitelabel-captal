@@ -2,6 +2,7 @@ package whitelabel.captal.telemetry
 
 import scala.jdk.CollectionConverters.*
 
+import io.opentelemetry.api.common.{AttributeKey, Attributes}
 import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator
 import io.opentelemetry.api.trace.{SpanKind, StatusCode}
 import io.opentelemetry.context.Context
@@ -87,5 +88,87 @@ object TracingSpec extends ZIOSpecDefault:
           yield assertTrue(
             spans("broken").getStatus.getStatusCode == StatusCode.ERROR,
             spans("answered").getStatus.getStatusCode == StatusCode.UNSET)
+      ,
+      test(
+        "a throwable fails every span it goes through, as its class and message, and is an exception once, where it failed"):
+        ZIO.scoped:
+          val exporter = InMemorySpanExporter.create()
+          for
+            tracing <- tracing(exporter)
+            _       <-
+              tracing
+                .span("outer")(tracing.span("inner")(ZIO.fail(new IllegalStateException("boom"))))
+                .ignore
+            spans = finished(exporter)
+          yield assertTrue(
+            List("inner", "outer").forall: name =>
+              spans(name).getStatus.getStatusCode == StatusCode.ERROR &&
+                spans(name).getStatus.getDescription == "boom" &&
+                spans(name).getAttributes.get(Tracing.ErrorType) ==
+                "java.lang.IllegalStateException",
+            spans("inner").getEvents.asScala.map(_.getName).toList == List("exception"),
+            spans("outer").getEvents.isEmpty
+          )
+      ,
+      test(
+        "a throwable said to be a failure is that failure on every span it fails, and no exception"):
+        ZIO.scoped:
+          val exporter = InMemorySpanExporter.create()
+          val refused = new RuntimeException("refused")
+          val videoId = AttributeKey.stringKey("error.payload.videoId")
+          val failure = Tracing.Failure(
+            "Video.StaleFile",
+            "videoId=v1",
+            Attributes.of(videoId, "v1"))
+          for
+            tracing <- tracing(exporter)
+            _       <-
+              tracing
+                .span("outer")(
+                  tracing.span("inner")(
+                    tracing.failed(failure, Some(refused)) *> ZIO.fail(refused)))
+                .ignore
+            spans = finished(exporter)
+          yield assertTrue(
+            List("inner", "outer").forall: name =>
+              spans(name).getStatus.getStatusCode == StatusCode.ERROR &&
+                spans(name).getStatus.getDescription == "videoId=v1" &&
+                spans(name).getAttributes.get(Tracing.ErrorType) == "Video.StaleFile" &&
+                spans(name).getAttributes.get(videoId) == "v1",
+            spans.values.forall(_.getEvents.isEmpty)
+          )
+      ,
+      test(
+        "an error status a request is answered with is its error, unless one was recorded; only a server error fails it"):
+        ZIO.scoped:
+          val exporter = InMemorySpanExporter.create()
+          def answering(path: String)(answer: Tracing => UIO[Unit]) =
+            (tracing: Tracing) =>
+              tracing.continuing(Map.empty, path, SpanKind.SERVER)(answer(tracing))
+          for
+            tracing <- tracing(exporter)
+            _       <- answering("GET /missing")(_.answered(404))(tracing)
+            _       <- answering("GET /broken")(_.answered(503))(tracing)
+            _       <-
+              answering("GET /refused")(t => t.refused("SessionMissing") *> t.answered(400))(
+                tracing)
+            _ <- answering("GET /fine")(_.answered(200))(tracing)
+            spans  = finished(exporter)
+            error  = (name: String) => spans(name).getAttributes.get(Tracing.ErrorType)
+            status = (name: String) => spans(name).getStatus.getStatusCode
+          yield assertTrue(
+            error("GET /missing") == "404",
+            status("GET /missing") == StatusCode.UNSET,
+            error("GET /broken") == "503",
+            status("GET /broken") == StatusCode.ERROR,
+            error("GET /refused") == "SessionMissing",
+            status("GET /refused") == StatusCode.UNSET,
+            error("GET /fine") == null,
+            status("GET /fine") == StatusCode.UNSET,
+            spans("GET /fine")
+              .getAttributes
+              .get(AttributeKey.longKey("http.response.status_code")) == 200L
+          )
+          end for
     )
 end TracingSpec

@@ -1,13 +1,15 @@
 package whitelabel.captal.telemetry
 
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.{Collections, WeakHashMap}
 
 import scala.jdk.CollectionConverters.*
 
-import io.opentelemetry.api.common.Attributes
+import io.opentelemetry.api.common.{AttributeKey, Attributes}
 import io.opentelemetry.api.trace.{Span, SpanKind, StatusCode, Tracer}
 import io.opentelemetry.context.Context
 import io.opentelemetry.context.propagation.{TextMapGetter, TextMapPropagator, TextMapSetter}
+import io.opentelemetry.sdk.trace.ReadableSpan
 import zio.*
 
 /** Spans over OpenTelemetry's Java API, with the current one kept in the fiber.
@@ -22,6 +24,12 @@ final class Tracing private[telemetry] (
     current: FiberRef[Context],
     work: FiberRef[Option[Tracing.Work]],
     propagator: TextMapPropagator):
+
+  /** What each throwable a span failed with was recorded as, so that every span it goes on failing
+    * records it the same way, and only the first records the exception itself. Weak: a throwable is
+    * forgotten once nothing holds it.
+    */
+  private val failures = Collections.synchronizedMap(WeakHashMap[Throwable, Tracing.Failure]())
 
   /** `effect` in a span named `name`, the child of the fiber's current one. */
   def span[R, E, A](
@@ -85,9 +93,70 @@ final class Tracing private[telemetry] (
   def addEvent(name: String, attributes: Attributes): UIO[Unit] =
     current.get.map(Span.fromContext(_).addEvent(name, attributes)).unit
 
-  /** Ends the span with the effect, an error when it failed with a `Throwable` or died: a typed
-    * failure that is an answer — an HTTP response, say — is not the span's error. One that `begins`
-    * a unit of work is the one [[naming]] names, unless it is `named` already.
+  /** The fiber's current span failed with `failure`. When `cause` is the throwable it fails with,
+    * every span the throwable goes on failing records it as `failure` too, rather than as its class
+    * and message, and none records it as an exception: what it means was said here.
+    */
+  def failed(failure: Tracing.Failure, cause: Option[Throwable] = None): UIO[Unit] = current
+    .get
+    .map: context =>
+      cause.foreach(failures.put(_, failure))
+      Tracing.record(Span.fromContext(context), failure)
+
+  /** The fiber's current span ended refusing, an answer rather than a failure — an HTTP 4xx, say:
+    * `error.type` says what it refused and `attributes` say more, and its status is left unset.
+    */
+  def refused(kind: String, attributes: Attributes = Attributes.empty()): UIO[Unit] =
+    current
+      .get
+      .map(Span.fromContext(_).setAllAttributes(attributes).setAttribute(Tracing.ErrorType, kind))
+      .unit
+
+  /** The fiber's current span answered an HTTP request with `status`: the code, and, for an error
+    * status no error was recorded for, the code as `error.type`. A server error fails the span; a
+    * client error leaves its status unset, as OpenTelemetry's HTTP conventions have it for a server
+    * span. No description: the code says it.
+    */
+  def answered(status: Int): UIO[Unit] =
+    for
+      _        <- setAttribute("http.response.status_code", status.toLong)
+      recorded <- errorRecorded
+      _        <-
+        if recorded || status < 400 then
+          ZIO.unit
+        else if status >= 500 then
+          failed(Tracing.Failure(status.toString, ""))
+        else
+          refused(status.toString)
+    yield ()
+
+  /** Whether the fiber's current span has an error recorded: none on a span that records nothing.
+    */
+  private def errorRecorded: UIO[Boolean] = current
+    .get
+    .map: context =>
+      Span.fromContext(context) match
+        case recording: ReadableSpan =>
+          recording.getAttribute(Tracing.ErrorType) != null
+        case _ =>
+          false
+
+  /** `error` on `span`: as it was recorded already, by [[failed]] or by a span it failed earlier,
+    * or, the first time, as its class and message, with the exception on the span — once, where it
+    * failed, rather than on every span it goes on through.
+    */
+  private def failedWith(span: Span, error: Throwable): Unit =
+    val failure = Option(failures.get(error)).getOrElse:
+      val first = Tracing.Failure.of(error)
+      val _ = span.recordException(error)
+      val _ = failures.put(error, first)
+      first
+    Tracing.record(span, failure)
+
+  /** Ends the span with the effect, failed when it failed with a `Throwable` or died
+    * ([[failedWith]]): a typed failure that is an answer — an HTTP response, say — is not the
+    * span's error. One that `begins` a unit of work is the one [[naming]] names, unless it is
+    * `named` already.
     */
   private def within[R, E, A](
       parent: Context,
@@ -106,9 +175,14 @@ final class Tracing private[telemetry] (
           .startSpan()))((span, exit: Exit[E, A]) =>
       ZIO.succeed:
         exit match
-          case Exit.Failure(cause)
-              if cause.isDie || cause.failureOption.exists(_.isInstanceOf[Throwable]) =>
-            span.setStatus(StatusCode.ERROR, cause.prettyPrint.take(500))
+          case Exit.Failure(cause) =>
+            cause
+              .failureOption
+              .collect { case thrown: Throwable =>
+                thrown
+              }
+              .orElse(cause.dieOption)
+              .foreach(failedWith(span, _))
           case _ =>
             ()
         span.end())(span =>
@@ -120,6 +194,32 @@ final class Tracing private[telemetry] (
 end Tracing
 
 object Tracing:
+  /** What a span records of the error it ended with, as OpenTelemetry's conventions name it:
+    * `error.type`, the class of error, low in cardinality; the status's description, what went
+    * wrong, which it should not repeat; and `attributes`, anything more.
+    */
+  final case class Failure(
+      kind: String,
+      description: String,
+      attributes: Attributes = Attributes.empty())
+
+  object Failure:
+    /** A throwable as its canonical class name and its message. */
+    def of(error: Throwable): Failure = Failure(
+      Option(error.getClass.getCanonicalName).getOrElse(error.getClass.getName),
+      Option(error.getMessage).getOrElse(""))
+
+  val ErrorType: AttributeKey[String] = AttributeKey.stringKey("error.type")
+
+  /** The most characters of a description a span shows. */
+  private val MaxDescription = 500
+
+  private def record(span: Span, failure: Failure): Unit =
+    val _ = span
+      .setAllAttributes(failure.attributes)
+      .setAttribute(ErrorType, failure.kind)
+      .setStatus(StatusCode.ERROR, failure.description.take(MaxDescription))
+
   /** The span a unit of work began with, and whether something has named it yet. */
   final private[telemetry] class Work(span: Span, named: AtomicBoolean):
     def name(name: String): Unit =

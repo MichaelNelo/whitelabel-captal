@@ -79,4 +79,6 @@ object Telemetry:
 
   def setAttribute(name: String, value: Long): URIO[Tracing, Unit] = ZIO.serviceWithZIO[Tracing](
     _.setAttribute(name, value))
+
+  def answered(status: Int): URIO[Tracing, Unit] = ZIO.serviceWithZIO[Tracing](_.answered(status))
 end Telemetry
