@@ -20,10 +20,10 @@ docker/rqlite-entrypoint.sh    IP discovery, state migration, auto-backup/restor
 |---|---|---|
 | `docker/rqlite.Dockerfile`, `FROM` | `10.6.1` | the engine the cluster runs |
 | `build.mill`, `rqliteVersion` | `10.6.1` | the plain container every suite talks to |
-| `build.mill`, `io.rqlite:rqlite-jdbc` | `10.5.2.1` | the driver |
+| `build.mill`, `io.rqlite:rqlite-jdbc` | `10.6.1.0` | the driver |
 
 Moving one means moving the others. The driver tracks the server: since rqlite v10.6.0 a failed
-statement carries a structured error code, and only driver 10.5.2.1 can read it. On an older driver a
+statement carries a structured error code, and only driver 10.5.2.1 and later can read it. On an older driver a
 statement the database refuses raises **nothing** — which is the whole reason every write outside a
 transaction checks its row count (`Writes.expectOne`, see `docs/database.adoc`).
 
