@@ -325,7 +325,9 @@ report the server has no reason to believe. It checks that the response decodes,
 decodes to an equal value — the browser's own test; a stricter one would turn a harmless difference
 into a guest sent out of the flow.
 
-Routes get it through `implementReadable`, an extension of `Endpoint.implement`; the three whose
+Routes get it through `implementReadable`, an extension of `Endpoint.implement`, which also puts
+the error a route answers with on the request's span (see xref:tracing.adoc#errors[Tracing]); the
+three whose
 answer carries a `Set-Cookie` too — `/api/status`, `/api/survey/email` and `/api/session/locale` —
 call `readable` on the body. `/api/health`, `/api/locales` and `/api/i18n/{locale}` are not
 checked: they read no session, and an error recorded without one is one nobody can leave through.

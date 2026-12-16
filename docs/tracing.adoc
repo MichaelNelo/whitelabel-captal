@@ -22,9 +22,12 @@ Every span is opened explicitly, in ZIO. Its operations:
 * `setAttribute(name, value)` and `setAttributes(attributes)` on the current span.
 * `addEvent(name, attributes)` — an event on the current span: something that happened at a point
   in it.
+* `failed(failure, cause)`, `refused(kind, attributes)` and `answered(status)` — the error the
+  current span ended with, as <<errors>> describes.
 
-A span ends with its effect, as an error when the effect failed with a `Throwable` or died. A typed
-failure that is an answer — an HTTP error response, say — leaves the span's status unset.
+A span ends with its effect, failed when the effect failed with a `Throwable` or died (see
+<<errors>>). A typed failure that is an answer — an HTTP error response, say — leaves the span's
+status unset.
 
 It is not zio-opentelemetry. The backoffice's MCP library pins zio-opentelemetry's 4.0 release
 candidate, and a process loads one version, so the rest could not use 3.x beside it; and 4.0 has no
@@ -39,7 +42,8 @@ still buffered.
 
 The tests (`telemetry/test`, `TracingSpec`) run spans into the SDK's in-memory exporter: nesting,
 a fork, the headers continued as the same trace, a fresh trace for headers that carry none, and the
-error status.
+errors: a throwable on every span it fails and as an exception once, a failure said for one, and an
+HTTP answer's status.
 
 == What is traced
 
@@ -49,7 +53,8 @@ error status.
 
 |`<Command> @ <location>`, or `<METHOD> <path>`, server
 |Every request to the API (`HttpApp`) and to the backoffice (`Main`), continuing a `traceparent`
-header when one comes, with `http.response.status_code`. Opened as `<METHOD> <path>`, and named by
+header when one comes, with `http.response.status_code` and the error it was answered with, if any
+(<<errors>>). Opened as `<METHOD> <path>`, and named by
 the first command it executes after that use case and the location it is for — `StartPlayback @
 e2e-plaza-x1y2` — so the traces list reads as what was done and where (`Tracing.naming`, from
 `Traces`). The location is the command's `slug`, which the backoffice's carry, or else the process's
@@ -120,7 +125,8 @@ A guest's personal data and credentials never show as they are. `core` marks the
 
 |`Email`
 |`user.Email`, everywhere, through its schema; the email question's answer, on
-`AnswerEmailCommand.answer` and `EmailQuestionAnswered.answer`.
+`AnswerEmailCommand.answer` and `EmailQuestionAnswered.answer`; the text an email was refused for,
+on `InvalidEmailFormat` — `core`'s `user.Error` and application `Error`, and the API's `ApiError`.
 
 |`DeviceMac`
 |The device's MAC: `Redirect.clientMac`, `Signals.clientMac`, `SessionStarted.clientMac`. On the
@@ -131,7 +137,8 @@ field, since a `Mac` is an access point's too, and an access point's shows as it
 `SessionStarted.fingerprint`.
 
 |`Session`
-|`user.SessionId`, everywhere: its cookie lets whoever holds it act as that guest.
+|`user.SessionId`, everywhere: its cookie lets whoever holds it act as that guest; and the session
+`ApiError.UserSessionExpired` names, a string there.
 
 |`Secret`
 |`location.Secret`, a controller's token, everywhere: `UpdateControllerCommand.token`, a new
@@ -150,6 +157,59 @@ and a user agent are not marked.
 `@sensitive` is read through the schemas `DeriveSchema` builds in `platform`, from the field and
 type annotations it keeps. That needs Scala 3.9 or later, which the build is: on 3.8, a schema
 derived in one module for a type annotated in another fails the compiler (`position not set`).
+
+An annotation added to a field changes no signature, so an incremental compile does not derive
+again a schema derived in another file: it keeps the one from before, which shows the field as it
+is. Marking a field calls for the file that derives its type's schema to change too, or for that
+module's compile to be cleaned (`mill clean api.compile`) — the native image's build keeps Mill's
+output in a cache, and builds incrementally.
+
+[[errors]]
+== Errors
+
+A span records the error it ended with as OpenTelemetry's conventions name it: `error.type`, the
+class of error, low in cardinality; the status an error, its description saying what went wrong;
+and, where the error has fields, those fields under `error.payload`, through `SpanPayload`, so a
+guest's show as pseudonyms. No `error.message`: the conventions deprecate it, the description being
+where a message goes. Each source of an error records it where it happened, and every span it goes
+on failing records it too:
+
+[cols="1,3"]
+|===
+|Error |What the spans show
+
+|A throwable, or a defect
+|On the span it fails (`Tracing`): `error.type` its canonical class name —
+`java.sql.SQLException` — and the description its message, its first 500 characters. The exception
+itself, with its stack trace, is the span's `exception` event once, on the span it was thrown in;
+the spans it goes on through record the same `error.type` and description, without it.
+
+|A command refused
+|On `command <Command>`, where its handler decided the refusal, as a value it returned; then on
+`flow <Command>`, which turns it into a failure, and every span that failure goes through (`Traces`).
+`error.type` is the cases of its first error, through the one that names the part of the domain
+that refused — `Video.StaleFile`, `User.InvalidEmailFormat` — the first being the one the API
+answers with; the description lists its fields, `videoId=…, fileUrl=…`. A refusal is not an
+exception, and no span records one. Its schema is `errorSchemas`, derived for `core`'s errors, where
+a chain of errors reads as its first.
+
+|What a route answers
+|On the request's span, from the `ApiError` a route answers with, as every route through
+`implementReadable` does (`WireCheck`): `error.type` its case — `SessionMissing`,
+`InvalidPlaybackId` — and its fields under `error.payload`. A defect of ours (`InternalError`, its
+message as the description) or access that could not be granted (`Unrecoverable`) fails the span;
+anything else is a refusal, which leaves its status unset, as the conventions have it for a server
+span answering a 4xx.
+
+|An HTTP status with no error recorded
+|On the request's span (`Tracing.answered`), for what no route answered with an `ApiError`: a body
+zio-http could not decode, a route outside `implementReadable`, the backoffice's routes.
+`error.type` the code, `404`; a server error, 5xx, fails the span, a client error leaves its status
+unset; no description, the code saying it.
+|===
+
+A typed failure that is not a throwable is an answer, and leaves the span alone. An error handled
+inside a span — logged and gone on from — is not that span's error.
 
 == Across the relay
 
