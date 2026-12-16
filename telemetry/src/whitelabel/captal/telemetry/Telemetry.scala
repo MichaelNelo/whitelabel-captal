@@ -1,22 +1,17 @@
 package whitelabel.captal.telemetry
 
-import scala.jdk.CollectionConverters.*
-
 import io.opentelemetry.api
-import io.opentelemetry.api.common.{AttributeKey, Attributes}
+import io.opentelemetry.api.common.Attributes
 import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator
 import io.opentelemetry.context.Context
-import io.opentelemetry.sdk.autoconfigure.AutoConfiguredOpenTelemetrySdk
-import io.opentelemetry.sdk.autoconfigure.spi.ConfigProperties
-import io.opentelemetry.sdk.resources.Resource
 import zio.*
 
 /** Tracing for a deployable, and the shorthands for the fiber's [[Tracing]]. */
 object Telemetry:
 
   /** Tracing for `scope`, exported over OTLP to `OTEL_EXPORTER_OTLP_ENDPOINT`, with the rest of the
-    * SDK's standard `OTEL_*` settings (`OTEL_SERVICE_NAME`, the sampler). Records nothing when that
+    * settings [[OtlpConfig]] reads (`OTEL_SERVICE_NAME`, the sampler). Records nothing when that
     * variable is unset: a process with nowhere to send its spans keeps none. Closing the layer
     * flushes what is still buffered.
     *
@@ -33,7 +28,7 @@ object Telemetry:
           case Some(_) =>
             ZIO
               .fromAutoCloseable(
-                ZIO.attempt(AutoConfiguredOpenTelemetrySdk.initialize().getOpenTelemetrySdk()))
+                ZIO.attempt(OtlpConfig.sdk(OtlpConfig.settings(sys.env), traces = true)))
               .tap(sdk =>
                 ZIO.foreachDiscard(
                   sys.env.get("ECS_CONTAINER_METADATA_URI_V4").filter(_.trim.nonEmpty))(
@@ -62,23 +57,10 @@ object Telemetry:
     */
   def meterFor(service: String): URIO[Scope, Option[api.metrics.Meter]] = ZIO
     .fromAutoCloseable(
-      ZIO.attempt(
-        AutoConfiguredOpenTelemetrySdk
-          .builder()
-          .addPropertiesCustomizer((_: ConfigProperties) =>
-            Map(
-              "otel.service.name"    -> service,
-              "otel.traces.exporter" -> "none",
-              "otel.logs.exporter"   -> "none").asJava)
-          .addResourceCustomizer((resource: Resource, _: ConfigProperties) =>
-            resource.merge(Resource.create(Attributes.of(ServiceName, service))))
-          .build()
-          .getOpenTelemetrySdk()))
+      ZIO.attempt(OtlpConfig.sdk(OtlpConfig.settings(sys.env, Some(service)), traces = false)))
     .map(sdk => Option(sdk.getMeter("whitelabel.captal.telemetry")))
     .catchAll(error =>
       ZIO.logWarning(s"No metrics as $service: ${error.getMessage}").as(Option.empty))
-
-  private val ServiceName = AttributeKey.stringKey("service.name")
 
   def span[R, E, A](
       name: String,

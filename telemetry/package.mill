@@ -17,7 +17,6 @@ object `package` extends BaseModule:
     mvn"dev.zio::zio:2.1.26",
     mvn"io.opentelemetry:opentelemetry-sdk:1.65.0",
     mvn"io.opentelemetry:opentelemetry-exporter-otlp:1.65.0",
-    mvn"io.opentelemetry:opentelemetry-sdk-extension-autoconfigure:1.65.0",
     mvn"io.circe::circe-parser:0.14.10"
   )
 
