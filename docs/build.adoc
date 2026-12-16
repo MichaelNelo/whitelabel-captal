@@ -137,6 +137,10 @@ Every module compiles with Scala 3.10.0 (`ScalaVersion`, `Modules.scala`).
 
 `mill api.image [--tag T] [--devEndpoints]`:: Builds `captal-api:<tag>` from the `api` jar. `--devEndpoints` enables `/api/dev/reset-phase`, which is off by default and must not reach an image that serves guests.
 
+`mill api.native.nativeImage`:: Builds the API as a GraalVM native image, an executable with no JVM (see <<native-image>>).
+
+`mill api.native.image [--tag T] [--devEndpoints]`:: Builds `captal-api:<tag>` from that executable and the migrations' scripts, with `docker/api-native.Dockerfile`: the image a release deploys.
+
 `mill mcp.image [--tag T]`:: Builds `captal-mcp:<tag>` from the `mcp` jar.
 
 `mill cdc.image [--tag T]`:: Builds `captal-cdc:<tag>`, the change data capture relay, from the `cdc` jar.
@@ -154,7 +158,7 @@ Every module compiles with Scala 3.10.0 (`ScalaVersion`, `Modules.scala`).
 
 === Release
 
-`CAPTAL_ENV=<environment> mill ci.run`:: Releases to an environment. It builds the `rqlite`, `api`, `mcp` and `cdc` images, applies the `terraform/` configuration with the variables of `environments/<environment>`, which pushes the images whose versions moved, moves every deployed location onto the API image, publishes the client under its version, and tags the commit with each module version that moved. Reads `AWS_REGION` or `AWS_DEFAULT_REGION` (default `us-east-1`), and `AWS_ENDPOINT_URL` when releasing to LocalStack, which tags nothing.
+`CAPTAL_ENV=<environment> mill ci.run`:: Releases to an environment. It builds the `rqlite`, `api`, `mcp` and `cdc` images (`ci.releaseImages`: the API's native, the rest from their jars), applies the `terraform/` configuration with the variables of `environments/<environment>`, which pushes the images whose versions moved, moves every deployed location onto the API image, publishes the client under its version, and tags the commit with each module version that moved. Reads `AWS_REGION` or `AWS_DEFAULT_REGION` (default `us-east-1`), and `AWS_ENDPOINT_URL` when releasing to LocalStack, which tags nothing.
 
 === Database
 
@@ -182,3 +186,45 @@ These start processes that keep running after the command returns, under devenv'
 `mill mcp.test.resetLocalStack`:: Stops LocalStack and removes its OpenTofu state, so the next run creates both together.
 
 `mill mcp.destroyLocal`:: Stops every local process and removes every container, image and local state the build creates.
+
+[[native-image]]
+== Native image
+
+The API a release deploys is a GraalVM native image (`api.native`), built from `api`'s classpath by
+GraalVM Community 21.0.2, which Mill fetches. Nothing runs on a JVM in it: no class loads and no
+code compiles as it serves, which on a location's quarter of a vCPU is what kept a cold JVM's first
+requests at seconds. The local suites and `mcp.dev` deploy the JVM image (`api.image`), so that they
+do not wait for this build; a release to LocalStack builds the native one, as production gets it.
+
+* **The build.** `mill api.native.nativeImage`, about two minutes, with the builder's heap capped at
+  6 GB (it peaks near 7 GB of memory). The linker needs a static libz, which devenv provides
+  (`zlib.static`) and names in `NATIVE_IMAGE_LIBRARY_PATH`. The executable links glibc dynamically and
+  asks for 2.34 at most, which is why its image is Ubuntu 24.04.
+* **The image.** `docker/api-native.Dockerfile`: the executable, and the migrations' scripts in
+  `/app/db/migration`, which `MIGRATIONS_DIR` names. A native image has no classpath for Flyway to
+  list, so the API migrates from that directory, with the migrations that are classes given by
+  instance (`Migrate.Source`, see xref:platform.adoc[Platform]). The JVM's options are the
+  executable's arguments: the heap capped at 192 MiB, and the DNS cache TTL the JVM image sets.
+* **The reachability configuration**, in `api/native-image/`: what the API reaches by reflection, as a
+  resource or through a proxy, which the builder cannot see by analysing the code. The build puts it
+  on the executable's classpath under `META-INF/native-image/`, where the builder reads every jar's
+  own, so that an edit to it rebuilds the executable. GraalVM's agent records it while the API runs
+  on GraalVM's JVM, and a path it did not see fails at run time, not at build time, so it is
+  recorded over every path the API serves, with what a location's task is given: a UniFi controller
+  behind an HTTP CONNECT proxy, the bundle's manifest, the errors' change feed on SNS and SQS
+  (LocalStack), and AWS credentials from a container credentials endpoint, as ECS gives them:
++
+--
+. the jar as the server runs, `java -agentlib:native-image-agent=config-merge-dir=api/native-image
+  -jar api.jar`, with `MIGRATIONS_DIR` set, once against an empty database (it migrates, then stops
+  for want of a location) and once against a seeded one while a guest goes from the welcome through
+  the survey, the video and the advertiser's survey to finish, against a UniFi controller (the local
+  configuration's stand-in, `terraform/modules/unifi-fake`), and through the error paths: a redirect
+  with no fingerprint, a malformed body, a step in the wrong phase, no session, and recovery with its
+  events stream;
+. `E2ETests`, run as a main on GraalVM's JVM with the same agent, for what one journey does not
+  reach: the other surveys, device recognition, multi-question surveys.
+--
++
+Recorded again when code or a dependency starts reflecting on something new; the agent merges into
+what is there. The suites add entries for their own classes, which the builder warns of and skips.

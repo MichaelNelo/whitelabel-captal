@@ -761,7 +761,8 @@ location's own copy of the bundle's manifest, which the API checks client error 
 The task is a quarter of a vCPU and 512 MiB, and `JDK_JAVA_OPTIONS` is `-XX:MaxRAM=512m`: the JVM sized
 to the task's memory, which on Fargate it reads from the container's limit anyway, and which
 LocalStack does not limit the container to — without it, the JVM there takes a quarter of the
-machine for its heap. A release sets it on every location it moves, from the location's own task
+machine for its heap. The native image a release deploys reads no `JDK_JAVA_OPTIONS`: its heap is
+capped by its own arguments (`-Xmx192m`, in `docker/api-native.Dockerfile`). A release sets it on every location it moves, from the location's own task
 definition. The tasks run with a public IP, which is what lets them read it from the edge. A location deployed
 before this variable existed has none until its next `deploy_location`.
 
@@ -825,11 +826,14 @@ pre-built jar, run it — rather than compiling inside the image, which is the p
 before and had rotted twice over by naming a deleted `provision/` directory and a `mill` wrapper
 script absent from the repository, invisible because nothing built these images in CI. `api.image`
 and `mcp.image` (Mill tasks) stage the already-assembled jar beside the Dockerfile so the build
-context is two files, not the whole repository. Each image's `CMD` runs its server alone, and the
+context is two files, not the whole repository. The API a release deploys is built from
+`docker/api-native.Dockerfile` instead: `FROM ubuntu:24.04`, no JRE, the native executable
+`api.native.image` stages, and the migrations' scripts it migrates from (see
+xref:build.adoc#native-image[Build]). Each image's `CMD` runs its server alone, and the
 server migrates before it serves: the API runs `Migrate`, the backoffice `McpMigrate`, both the one
 set in `db/migration` with its one history table. A failed migration ends the process, so the container stops rather than
-serving against a schema it was not written for. Both set a 5-second positive DNS cache TTL with no negative caching
-(`-Dnetworkaddress.cache.ttl=5 -Dnetworkaddress.cache.negative.ttl=0`), because rqlite is reached
+serving against a schema it was not written for. Every image sets a 5-second positive DNS cache TTL with no negative caching
+(`-Dnetworkaddress.cache.ttl=5 -Dnetworkaddress.cache.negative.ttl=0`; the native executable takes it as arguments), because rqlite is reached
 through a name (<<service-names>>) whose answer changes whenever its task rotates, and the
 JDK's 30-second default positive / 10-second negative caching would otherwise pin the JDBC client to
 an address that is gone.

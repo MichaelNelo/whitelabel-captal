@@ -82,12 +82,12 @@ release on every location it moves. See xref:platform.adoc#Locks[Platform].
 
 |`SERVER_DEV_MODE`
 |`server.dev-mode`
-|`true` in `application.conf`, `false` in `docker/api.Dockerfile`
+|`true` in `application.conf`, `false` in `docker/api.Dockerfile` and `docker/api-native.Dockerfile`
 |Mounts the SPA catch-all, the dev static assets and the Scala.js linker output directories.
 
 |`SERVER_DEV_ENDPOINTS`
 |`server.dev-endpoints`
-|`true` in `application.conf`; a `docker/api.Dockerfile` build arg defaulting to `false`
+|`true` in `application.conf`; a build arg of both images' Dockerfiles, defaulting to `false`
 |Mounts `LocaleRoutes.devRoutes` (`POST /api/dev/reset-phase`) and `RecoveryRoutes.devRoutes`
 (`POST /api/dev/fault/{kind}`). A deployed location gets it only from the local configuration
 (`enable_location_faults`).
@@ -569,8 +569,9 @@ which no page reaches by timing. Wherever the dev endpoints are not mounted noth
 Any other kind is `InvalidRecoveryRequest`.
 
 `HttpApp.apiRoutes` appends both `devRoutes` only when `ServerSettings.devEndpoints` is true
-(`server.dev-endpoints`, `SERVER_DEV_ENDPOINTS`). `docker/api.Dockerfile` sets that build arg to
-`false` by default; the dev image sets it to `true`. A location the backoffice deploys is told
+(`server.dev-endpoints`, `SERVER_DEV_ENDPOINTS`). Both images' Dockerfiles (`docker/api.Dockerfile`,
+the JVM's, and `docker/api-native.Dockerfile`) set that build arg to `false` by default; the dev
+image sets it to `true`. A location the backoffice deploys is told
 `SERVER_DEV_ENDPOINTS=true` only when the backoffice has `LOCATION_DEV_ENDPOINTS=true`, which the
 local configuration alone sets (`enable_location_faults`).
 

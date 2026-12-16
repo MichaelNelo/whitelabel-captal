@@ -298,7 +298,9 @@ xref:mcp.adoc[MCP backoffice] for the tool catalogue.
 == Images
 
 `api.image`, `mcp.image` and `rqlite.image` build the deployed images — the first two from an
-already-assembled jar, so nothing re-resolves the dependency tree per build. `api.image
+already-assembled jar, so nothing re-resolves the dependency tree per build. `api.image` is the API
+on a JVM, which `mcp.dev`, `e2e.cucumber` and the suites deploy; a release deploys
+`api.native.image`, the API as a native executable (see xref:build.adoc#native-image[Build]). `api.image
 --devEndpoints true` builds the same image with `SERVER_DEV_ENDPOINTS=true`, for exercising
 `/api/dev/reset-phase` without a full deploy. `api.imagePush`, `mcp.imagePush` and `rqlite.imagePush`
 tag and push one to a registry — against LocalStack, the registry `tofu apply` created for the
@@ -312,8 +314,9 @@ defaults to `latest`.
 What CodeBuild runs to release a build to an AWS environment, in five operations. `mcp.dev` runs
 the first four against LocalStack:
 
-. **Images.** `rqlite.image`, `api.image`, `mcp.image` and `cdc.image`, built before anything else, as
-  `captal-<name>:latest`.
+. **Images.** `rqlite.image`, `api.native.image`, `mcp.image` and `cdc.image` (`ci.releaseImages`),
+  built before anything else, as `captal-<name>:latest`. `mcp.dev` builds `api.image`, the JVM's,
+  instead (`ci.images`).
 . **The configuration.** `tofu init` against the environment's backend
   (`environments/<env>/backend.tfvars`), then a plan of everything saved and that plan applied. The
   API, backoffice and relay versions (see <<versions>>) are passed to it as `image_tag`,

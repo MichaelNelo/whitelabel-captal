@@ -332,7 +332,7 @@ with what is missing (`World.pending`); `e2e.cucumber` leaves them out unless `-
 with two.
 
 `e2e.cucumber` depends on nothing else having run. It releases the build into LocalStack first, as
-`ci.run` releases it — `ci.images`, `ci.localTags` and `release`: the images, the configuration,
+`ci.run` releases it, but with the API's JVM image — `ci.images`, `ci.localTags` and `release`: the images, the configuration,
 the client — and waits for the backoffice to serve; the backoffice migrates the database itself.
 Then it reads the admin token from Secrets Manager and runs Cucumber's CLI
 (`io.cucumber.core.cli.Main`) on the module's classpath with `E2E_MCP_URL`, `E2E_MCP_TOKEN`,
