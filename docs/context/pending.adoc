@@ -163,3 +163,20 @@ would stop that recompile, has not been checked.
 why that is wrong: a location is structural, and "a translator holding `content:write` should not be
 able to stand up a portal". The comment's reason for it — the only write scope there was — no longer
 holds: `infra:deploy` and `infra:destroy` exist. Open: which of those, or a scope of its own.
+
+== The playback collector rebuilds twice as the backoffice starts
+
+`VideoFileCollector.runner` asks for a collection pass as it starts, and `PlaybackExpiry.make`
+resyncs the timers with the playbacks the database has open (`mcp/jobs/VideoFileCollector.scala`,
+`mcp/jobs/PlaybackExpiry.scala`). Seconds later the change feed's first event, always a gap
+(`ChangeFeedQueue`), resyncs the timers and asks for a pass again. With a feed, the gap's rebuild is
+the one that covers what was committed before the queue delivered, since it comes once the markers
+are back, so the startup one only repeats it. Without one — `CDC_TOPIC_PREFIX` or
+`CDC_QUEUE_PREFIX` unset (`Main.followChanges`) — no gap ever comes, and the startup one is the only
+rebuild. To do: the collector rebuilds on a gap alone, and following no feed is a stream of a single
+gap, so that the first gap rebuilds either way.
+
+Not in it: `JobRunner` rehydrating the pending access expirations
+(`platform/session/JobScheduler.scala`), which no feed drives, so its startup rebuild is its only
+one; and `RecoveryFeed` and `RunFeed`, which keep nothing in memory, a gap only telling the open
+pages to read again.
