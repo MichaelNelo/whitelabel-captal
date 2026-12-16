@@ -141,8 +141,7 @@ object Main extends ZIOAppDefault:
                 headers,
                 s"${request.method} ${request.url.path}",
                 SpanKind.SERVER)(
-                handler(request).tap: response =>
-                  Telemetry.setAttribute("http.response.status_code", response.status.code.toLong))
+                handler(request).tap(response => Telemetry.answered(response.status.code)))
 
   def run: ZIO[Any, Throwable, Unit] =
     for
