@@ -31,9 +31,9 @@ The dependency set, from `build.mill`:
 | `dev.zio::zio` | 2.1.26 | effect type for every signature in the module
 | `dev.zio::zio-http` | 3.0.1 | the HTTP client `UnifiClient` uses
 | `dev.zio::quill-jdbc-zio` | 4.9.0 | compile-time SQL generation and the `ZIO`-native runner; its packages are still `io.getquill`
-| `com.github.geirolz::fly4s` | 1.0.8 | cats-effect wrapper over Flyway, used by `Migrate`
-| `dev.zio::zio-interop-cats` | 23.1.0.3 | lets `Fly4s` run on `Task`
-| `io.rqlite:rqlite-jdbc` | 10.5.2.1 | the JDBC driver that speaks rqlite's HTTP API
+| `org.flywaydb:flyway-core` | 10.17.2 | the migrations, which `Migrate` runs
+| `dev.zio::zio-interop-cats` | 23.1.0.3 | the cats instances for `Task` that `core`'s handlers, written over `F[_]`, run with
+| `io.rqlite:rqlite-jdbc` | 10.6.1.0 | the JDBC driver that speaks rqlite's HTTP API
 | `ch.qos.logback:logback-classic` | 1.5.6 | logging backend, configured by `platform/resources/logback*.xml`
 | `io.circe::circe-yaml` | 0.16.0 | YAML/JSON decoding used by the surrounding tooling
 |===
@@ -822,37 +822,48 @@ backoffice's `set_recovery_policy` is the only writer.
 migrates `db/migration` into Flyway's default history table; `mill platform.migrate` is the same
 thing from the build.
 
-The reusable entry point is:
+The reusable entry points are:
 
 [source,scala]
 ----
-def migrateTo(url: String, location: String, historyTable: String): Task[Int]
+def migrateFrom(url: String, source: Migrate.Source, historyTable: String): Task[Int]
+def migrateTo(url: String, location: String, historyTable: String): Task[Int] // a classpath location
 ----
 
-It builds an `Fly4s` over `RqliteDataSource.create(url)` with `group = false`, `mixed = true`,
-`baselineOnMigrate = true` and `baselineVersion = 0`, and returns the number of migrations executed.
-`Migrate.ApiHistoryTable` exposes Flyway's default table name, the one history, so other callers can
-refer to it without hardcoding it; `mcp` calls `migrateTo` with `db/migration` and this table, as the
-API does. On that table, `migrateTo` first brings a database that still has the two histories there
-were before dated versions to the one (`MigrationHistory`), under the lock — see
-xref:database.adoc[Database].
+They configure Flyway over `RqliteDataSource.create(url)` with `group = false`, `mixed = true`,
+`baselineOnMigrate = true` and `baselineVersion = 0`, its defaults otherwise, run it in
+`ZIO.attemptBlocking`, and return the number of migrations executed. `Migrate.ApiHistoryTable` is
+Flyway's default table name, the one history, so other callers can refer to it without hardcoding it;
+`mcp` calls `migrateTo` with `db/migration` and this table, as the API does. On that table, a
+migration first brings a database that still has the two histories there were before dated versions
+to the one (`MigrationHistory`), under the lock — see xref:database.adoc[Database].
+
+A `Source` is either a classpath location, whose scripts and classes Flyway finds by listing it, or
+a directory of scripts with the migrations that are classes given by instance (`Migrate.classes`).
+The second is for a process with no classpath to list, a native image: `run` takes it when
+`MIGRATIONS_DIR` names the directory its container copies the scripts into, and the classpath
+otherwise. A directory holds no class, so a migration written as one has to be in `Migrate.classes`,
+and Flyway does not notice one missing when it is the newest: an applied migration newer than every
+local one reads as from the future, which it ignores. `MigrationSourceSuite`, in `api`'s tests, fails
+when a class under `db.migration` is not in the list, and checks that the scripts from a directory
+with those classes are the history the classpath wrote.
 
 === `Migrate.Lock`
 
 Flyway provides no locking on SQLite — it says so and carries on — so exclusion between concurrent
 migrators — the backoffice and every location's API, each as it starts — is `Migrate.Lock`'s job. It
-is private and reachable only through `migrateTo`, so a caller cannot hold it around anything but a
-migration.
+is private and reachable only through `migrateFrom`, so a caller cannot hold it around anything but
+a migration.
 
 It is the key `captal:migrations` in Redis, taken through `DistributedLock` (see <<Locks>>) at
 `REDIS_LOCK_ADDRESSES`, which every migrator must have: without it the process does not start. Each
-`migrateTo` connects on its own and takes the lock under its holder id, the local hostname plus a
+`migrateFrom` connects on its own and takes the lock under its holder id, the local hostname plus a
 random UUID:
 
 . Taking it is `acquire` for **30 seconds**. While another migrator holds it, or too few instances
   answer, it waits **2 seconds** and tries again, for **10 minutes** at most, logging who holds it.
 . Once taken, `keep` extends it every 10 seconds for as long as the migration runs, and lets it go
-  when `migrateTo`'s scope closes, on failure and interruption too. An extension that fails is
+  when `migrateFrom`'s scope closes, on failure and interruption too. An extension that fails is
   logged and the migration goes on: Flyway is not stopped part way.
 
 A migrator that dies frees the lock within its 30 seconds, as any holder that stops extending it

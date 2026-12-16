@@ -41,15 +41,15 @@ view that means:
 | `docker/rqlite.Dockerfile`, `FROM rqlite/rqlite:10.6.1`
 
 | JDBC driver
-| `io.rqlite:rqlite-jdbc:10.5.2.1`
+| `io.rqlite:rqlite-jdbc:10.6.1.0`
 | `build.mill`, `object platform` `mvnDeps`
 
 | Quill
 | `dev.zio::quill-jdbc-zio:4.9.0` (its packages are still `io.getquill`)
 | `build.mill`, `object platform` `mvnDeps`
 
-| Flyway wrapper
-| `com.github.geirolz::fly4s:1.0.8`
+| Flyway
+| `org.flywaydb:flyway-core:10.17.2`
 | `build.mill`, `object platform` `mvnDeps`
 
 | Custom rqlite image tag (ECR)
@@ -269,8 +269,9 @@ that reads a table another changes runs where it was written: `location_state_fr
 fills `locations.state` and `state_run` from each location's last run that succeeded and reads
 `access_points` as it stood then, runs before `access_points_and_controllers` changes that table.
 
-Both servers run the set through `Migrate.migrateTo(url, location, historyTable)` (see
-xref:platform.adoc[Platform]). The backoffice's `McpMigrate`
+Both servers run the set through `Migrate.migrateFrom` (see xref:platform.adoc[Platform]): from the
+classpath, or, where `MIGRATIONS_DIR` names one, from a directory of its scripts with the migrations
+that are classes given by instance. The backoffice's `McpMigrate`
 (`mcp/src/whitelabel/captal/mcp/McpMigrate.scala`) runs it before serving, so it starts on an empty
 database: a new environment's first location is created through the backoffice, before any API
 exists to migrate anything. The API runs it as it starts too, in its `Main` before it builds anything
@@ -336,7 +337,7 @@ no-op, and it logs that it is not even trying: `Unable to lock flyway_schema_his
 not support locking. No concurrent migration supported.` Two processes migrating the same history at
 the same time is therefore an unguarded race.
 
-`Migrate.Lock` is what provides the exclusion — a lock in Redis, taken inside `migrateTo` so no
+`Migrate.Lock` is what provides the exclusion — a lock in Redis, taken inside `migrateFrom` so no
 caller can forget it, and kept while the migration runs. The mechanics, the 2-second wait, the
 10-minute timeout and what a migrator that died mid-migration leaves are in
 xref:platform.adoc[Platform].
@@ -396,7 +397,7 @@ The consequence is broader than the helper:
   Flyway records it as applied — which is why schema setup goes through `Migrate`/`McpMigrate` and
   their `DataSource` wrapper rather than a Flyway instance assembled ad hoc.
 
-NOTE: Driver `10.5.2.1` does throw for the cases it can identify — its release note is "failed
+NOTE: Driver `10.5.2.1` and later do throw for the cases it can identify — its release note is "failed
 statements, batches and commits now throw instead of being silently ignored" — which is why the
 version is pinned to the server's. It narrows the silent class; it does not remove it. The rule still
 holds. `I18nToolsSpec` in `mcp.test` pins the driver's behaviour with executable evidence; see

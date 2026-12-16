@@ -31,8 +31,8 @@ candidate, and a process loads one version, so the rest could not use 3.x beside
 public way to continue a trace another process started, which the relay needs. The Java SDK is the
 version that library already brings.
 
-`Telemetry.layer(scope)` builds the SDK from the standard `OTEL_*` environment variables
-(`AutoConfiguredOpenTelemetrySdk`) and exports over OTLP to `OTEL_EXPORTER_OTLP_ENDPOINT`. Without
+`Telemetry.layer(scope)` builds the SDK explicitly (`OtlpConfig`), from the `OTEL_*` environment
+variables the services get, and exports over OTLP to `OTEL_EXPORTER_OTLP_ENDPOINT`. Without
 that variable it builds nothing and records nothing, which is how tests and a process with nowhere
 to send its spans run. `Telemetry.noop` is the same, explicitly. Closing the layer flushes what is
 still buffered.
@@ -286,8 +286,10 @@ which the backoffice reads, go out as `captal-rqlite` and `captal-redis` (<<depe
 without it, every sensitive value shows as `\***`.
 |===
 
-Everything else is the SDK's default: OTLP over gRPC, `parentbased_always_on`. The standard
-variables (`OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG`) change it without a build.
+`OtlpConfig` reads these, `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` and
+`OTEL_METRIC_EXPORT_INTERVAL`, and no other `OTEL_*` variable. Everything else is the SDK's builders'
+default: OTLP over gRPC, `parentbased_always_on`, a batch of 512 spans every 5 s, a 10 s export timeout.
+The sampler and the interval change without a build.
 
 == OpenObserve
 

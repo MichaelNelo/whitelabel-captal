@@ -140,13 +140,13 @@ those statements is a trace of its own — `SELECT mcp_deploy_runs`, `UPDATE mcp
 the ones that are a use case. The read belongs in the run's span; the heartbeat in it or out of the
 traces.
 
-== The rqlite driver is behind its server
+== The rqlite driver's statement splitting
 
-The driver is 10.5.2.1 against rqlite 10.6.1; 10.6.1.0 passes a failed statement's code through,
-which nothing here reads yet. Both versions cut a plain statement at every `;` outside quotes and
+The driver is 10.6.1.0, which passes a failed statement's code through (`SQLException.getErrorCode`,
+which nothing here reads yet). It and 10.5.2.1 both cut a plain statement at every `;` outside quotes and
 comments, `BEGIN … END` included (`L4Jdbc.split`, also on the driver's `master`), which is why a
 migration that creates a trigger is a class (see xref:../database.adoc[Database]). Settling it: the
-upgrade, and the split reported upstream.
+split reported upstream.
 
 == The dev servers run on the build's own output
 
