@@ -1,6 +1,7 @@
 package whitelabel.captal.core.application
 
 import cats.data.NonEmptyChain
+import whitelabel.captal.core.annotations.{Sensitivity, sensitive}
 import whitelabel.captal.core.{
   advertiser,
   device,
@@ -22,7 +23,9 @@ enum Error:
 
   /** No version of the terms of service exists to accept. */
   case NoTermsOfService
-  case InvalidEmailFormat(value: String)
+  case InvalidEmailFormat(
+      @sensitive(Sensitivity.Email)
+      value: String)
   case Survey(errors: NonEmptyChain[survey.Error])
   case User(errors: NonEmptyChain[user.Error])
   case Video(errors: NonEmptyChain[video.Error])
