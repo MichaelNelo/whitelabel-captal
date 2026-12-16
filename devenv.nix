@@ -55,9 +55,15 @@ in
   # wrote it -- registry.terraform.io or registry.opentofu.org. The build has to run the same
   # binary an operator runs by hand. `awscli2` because an apply against AWS logs in to ECR with it
   # before pushing the images. `librsvg` and `imagemagick` render the favicons from their SVG
-  # sources: `rsvg-convert` draws each size, `magick` packs the sizes into one `.ico`.
+  # sources: `rsvg-convert` draws each size, `magick` packs the sizes into one `.ico`. `zlib.static`
+  # because GraalVM's `native-image` links the API statically against libz (`mill
+  # api.native.nativeImage`), and no default library path holds it here: `NATIVE_IMAGE_LIBRARY_PATH`
+  # names its directory for the build to pass to the linker. `patchelf` because that linker is
+  # Nix's, which points the executable at Nix's dynamic loader: `api.native.image` points the copy it
+  # puts in the image at the standard one, which Ubuntu has.
   dotenv.enable = true;
-  packages = [ pkgs.git pkgs.terraform pkgs.opentofu pkgs.scalafmt pkgs.scalafix pkgs.cloudflared pkgs.git-cliff pkgs.awscli2 pkgs.librsvg pkgs.imagemagick ];
+  packages = [ pkgs.git pkgs.terraform pkgs.opentofu pkgs.scalafmt pkgs.scalafix pkgs.cloudflared pkgs.git-cliff pkgs.awscli2 pkgs.librsvg pkgs.imagemagick pkgs.zlib.static pkgs.patchelf ];
+  env.NATIVE_IMAGE_LIBRARY_PATH = "${pkgs.zlib.static}/lib";
 
   # https://devenv.sh/languages/
   languages.scala.enable = true;
