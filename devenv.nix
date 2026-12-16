@@ -59,10 +59,12 @@ in
   # because GraalVM's `native-image` links the API statically against libz (`mill
   # api.native.nativeImage`), and no default library path holds it here: `NATIVE_IMAGE_LIBRARY_PATH`
   # names its directory for the build to pass to the linker. `patchelf` because that linker is
-  # Nix's, which points the executable at Nix's dynamic loader: `api.native.image` points the copy it
-  # puts in the image at the standard one, which Ubuntu has.
+  # Nix's, which points the executable at Nix's dynamic loader: the native image's Dockerfile points
+  # the copy it puts on Ubuntu at the standard one. `nodejs_24` because the client's bundle installs
+  # Vite with `npm`; this shell is also what `docker/api-native.Dockerfile` builds the API in, where
+  # nothing else provides it.
   dotenv.enable = true;
-  packages = [ pkgs.git pkgs.terraform pkgs.opentofu pkgs.scalafmt pkgs.scalafix pkgs.cloudflared pkgs.git-cliff pkgs.awscli2 pkgs.librsvg pkgs.imagemagick pkgs.zlib.static pkgs.patchelf ];
+  packages = [ pkgs.git pkgs.terraform pkgs.opentofu pkgs.scalafmt pkgs.scalafix pkgs.cloudflared pkgs.git-cliff pkgs.awscli2 pkgs.librsvg pkgs.imagemagick pkgs.zlib.static pkgs.patchelf pkgs.nodejs_24 ];
   env.NATIVE_IMAGE_LIBRARY_PATH = "${pkgs.zlib.static}/lib";
 
   # https://devenv.sh/languages/
